@@ -13,6 +13,17 @@ import os
 ///   the controls; click-drag selects text (PDFKit), and links work.
 /// - The Layout setting maps to PDFKit's display modes: One Page is single
 ///   page, Two Pages is two-up, Scroll is continuous.
+/// - Two Pages: the pages touch, with no gap between them (as on iOS). The
+///   page on show when Two Pages is chosen (or the book opens in it) becomes
+///   the left page of its spread, except the first page, which is the cover
+///   and stands alone on the right; turning back to the cover puts it on
+///   its own again (`pairSpreads`).
+/// - Page Curl (Layout or Settings › Page turn): a turn by click or key is
+///   drawn as a leaf of paper (PageTurnView, as for books). Only the page
+///   turns, not the ambient light around it, which fades to the new page's
+///   colours as it turns. Two pages turn one leaf about the spine, and so
+///   does a page wider than tall in One Page, about its middle (as on iOS).
+///   Slide pushes the new page in.
 final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     private var pdfView: PlatenPDFView!
     private var model: PDFReaderModel?
@@ -23,6 +34,8 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     /// and whether the reader has zoomed away from it.
     private var fitScale: CGFloat = 1
     private var userZoomed = false
+    /// The pages the last fit was for: new pages on show are fitted again.
+    private var lastFittedPages: [Int] = []
     private var applyingScale = false
     /// Behind the pages: their own colours, softened and stretched to fill
     /// whatever room the window leaves around them (Ambient Light, as on
@@ -34,6 +47,12 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     /// The bookmark ribbon over the top edge of a bookmarked page, as on
     /// iOS (PDFRibbonView; placed by placeRibbon as the page moves).
     private let ribbon = PDFRibbonView(frame: CGRect(origin: .zero, size: PDFRibbonView.size))
+    /// The page curl under way, if any, and the turn it belongs to (a newer
+    /// turn ends it), and when the last turn was asked for (quick turns are
+    /// instant, as for books).
+    private var pageTurn: PageTurnView?
+    private var turnGeneration = 0
+    private var lastTurnRequest: TimeInterval = 0
 
     init(document: BookDocument) {
         super.init(document: document, state: ReaderState())
@@ -161,6 +180,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                     // Once PDFKit has laid the document out, go to the saved
                     // page and zoom, then start reporting the page.
                     DispatchQueue.main.async {
+                        self.pairSpreads(from: model.startPage)
                         if let page = loaded.document.page(at: model.startPage) { self.pdfView.go(to: page) }
                         self.fitToWindow()
                         if let zoom = model.savedZoom, self.state.flow != .scrolled {
@@ -199,8 +219,19 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         guard pdfView.document != nil else { return }
         let mode: PDFDisplayMode = state.flow == .scrolled ? .singlePageContinuous
             : settings.pageLayout == .two ? .twoUp : .singlePage
+        // As on iOS: no margin round the pages in One Page or Two Pages (where
+        // they touch), so they reach the window's edges; PDFKit's own gap
+        // between pages only in Scroll. (One Page kept the margin until 28
+        // Nov 2026, a band at the top and bottom of a page that filled the
+        // window's height.)
+        let breaks = mode == .singlePageContinuous
+        if pdfView.displaysPageBreaks != breaks {
+            pdfView.displaysPageBreaks = breaks
+            if mode == pdfView.displayMode, !userZoomed { fitToWindow() }
+        }
         if pdfView.displayMode != mode {
             let page = pdfView.currentPage
+            if mode == .twoUp, let page, let document = pdfView.document { pairSpreads(from: document.index(for: page)) }
             pdfView.displayMode = mode
             userZoomed = false
             fitToWindow()
@@ -223,29 +254,74 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
             updateScrollers()
             return
         }
-        var size = page.bounds(for: pdfView.displayBox).size
-        if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
-        let across: CGFloat = pdfView.displayMode == .twoUp ? 2 : 1
-        let margin: CGFloat = 16
-        // The room the pages really have: less what the window's title bar
-        // covers (the scroll view is inset under it), and PDFKit's own
-        // margins around each page (in the page's units, so they scale with
-        // it). Without these a single page in a tall window was cut off at
-        // the bottom, with a scroll bar (reported 28 Nov 2026).
+        // The pages on show, side by side (as on iOS): a page of another
+        // shape is fitted when it is turned to, not left at the last page's
+        // size (`reportPage`).
+        let document = pdfView.document
+        var shown = visiblePages.compactMap { document?.page(at: $0) }
+        if shown.isEmpty { shown = [page] }
+        lastFittedPages = visiblePages
+        let sizes = shown.map { page -> CGSize in
+            let box = page.bounds(for: pdfView.displayBox).size
+            return page.rotation % 180 == 0 ? box : CGSize(width: box.height, height: box.width)
+        }
+        let size = CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+        let across = CGFloat(sizes.count)
+        // The pages fill the window, as on iOS: no margin of our own, and
+        // under the title bar too, which fades with the controls (and is
+        // glass over the page while they are up, as the bar at the bottom
+        // is). AppKit insets the scroll view below the title bar by itself,
+        // which left a band at the top and the page too small (reported 28
+        // Nov 2026), so that is turned off.
+        if let scrollView = pdfView.documentView?.enclosingScrollView {
+            if scrollView.automaticallyAdjustsContentInsets { scrollView.automaticallyAdjustsContentInsets = false }
+            let none = NSEdgeInsetsZero
+            let current = scrollView.contentInsets
+            if current.top != none.top || current.bottom != none.bottom || current.left != none.left
+                || current.right != none.right { scrollView.contentInsets = none }
+        }
+        // PDFKit's own margins around each page (in the page's units, so
+        // they scale with it). Without these a single page in a tall window
+        // was cut off at the bottom, with a scroll bar (reported 28 Nov 2026).
         let insets = pdfView.documentView?.enclosingScrollView?.contentInsets ?? NSEdgeInsetsZero
         let breaks = pdfView.displaysPageBreaks ? pdfView.pageBreakMargins : NSEdgeInsetsZero
-        let available = CGSize(width: max(pdfView.bounds.width - insets.left - insets.right - 2 * margin, 1),
-                               height: max(pdfView.bounds.height - insets.top - insets.bottom - 2 * margin, 1))
+        let available = CGSize(width: max(pdfView.bounds.width - insets.left - insets.right, 1),
+                               height: max(pdfView.bounds.height - insets.top - insets.bottom, 1))
         guard size.width > 0, size.height > 0 else { return }
-        let pageWidth = (size.width + breaks.left + breaks.right) * across
-        let pageHeight = size.height + breaks.top + breaks.bottom
-        fitScale = min(available.width / pageWidth, available.height / pageHeight)
+        // PDFKit pads a page by twice its page break margins (measured: a
+        // 612 × 792 page is laid out 628 × 811 with the default margins;
+        // two pages side by side, which have none, touch). Fitted with the
+        // margins once, the pages were a few points too big for the window
+        // and PDFKit showed scroll bars (reported 28 Nov 2026). (Its view's
+        // own size was used for a while, but at a turn it is still that of
+        // the pages before, and a spread of another size was fitted small.)
+        let pageWidth = (size.width + 2 * (breaks.left + breaks.right)) * across
+        let pageHeight = size.height + 2 * (breaks.top + breaks.bottom)
+        // A hair under the exact fit: at the exact size, rounding made the
+        // pages a fraction wider than the window, and a scroll bar flashed.
+        fitScale = min(available.width / pageWidth, available.height / pageHeight) * 0.998
         setScale(fitScale)
         updateScrollers()
         #if DEBUG
         log.debug("pdf fit: view \(Int(self.pdfView.bounds.width))x\(Int(self.pdfView.bounds.height)), insets \(Int(insets.top)) \(Int(insets.bottom)), page \(Int(size.width))x\(Int(size.height)), scale \(self.fitScale)")
         #endif
     }
+
+    /// Which pages make the spreads in Two Pages: the page `index` is a left
+    /// page, unless it is the first, the cover, which stands alone (on the
+    /// right, as in a printed book). PDFKit pairs pages two ways: as a book
+    /// (`displaysAsBook`: the first page alone, then 2–3, 4–5…) or from the
+    /// first page (1–2, 3–4…), so the choice is by whether the page is odd
+    /// or even. (On iOS the page on show when the device turns does the
+    /// same.)
+    private func pairSpreads(from index: Int) {
+        pdfView.displaysAsBook = Self.pairsAsBook(from: index)
+    }
+
+    /// Pairs as a book (the first page alone) from page `index` (counted from
+    /// 0): for the cover itself, and for pages 2, 4… (indices 1, 3…), which
+    /// are then the left pages.
+    static func pairsAsBook(from index: Int) -> Bool { index == 0 || index % 2 == 1 }
 
     private func setScale(_ scale: CGFloat) {
         applyingScale = true
@@ -294,6 +370,13 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
 
     private func reportPage() {
         guard !restoring, let model, pdfView.currentPage != nil else { return }
+        // Back at the cover in spreads paired from the first page (1–2): the
+        // cover stands alone again, and the spreads after it start at page 2.
+        // (PDFKit reports a spread's right page as the current one.)
+        if pdfView.displayMode == .twoUp, !pdfView.displaysAsBook, visiblePages.first == 0 {
+            pdfView.displaysAsBook = true
+            if let first = pdfView.document?.page(at: 0) { pdfView.go(to: first) }
+        }
         // The zoom is saved relative to the fitted size, and only if the
         // reader zoomed.
         let zoom: Double? = userZoomed && fitScale > 0 ? Double(pdfView.scaleFactor / fitScale) : nil
@@ -301,6 +384,9 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         if !visible.contains(currentIndex) { visible.insert(currentIndex, at: 0) }
         model.pageChanged(to: visible.first ?? currentIndex, visible: visible, zoom: zoom)
         view.window?.subtitle = state.chapter
+        // Pages of another shape (or a page alone after a spread): fit them,
+        // unless the reader has zoomed in.
+        if state.flow != .scrolled, !userZoomed, visiblePages != lastFittedPages { fitToWindow() }
         updateAmbient()
         updateRibbon()
     }
@@ -410,7 +496,209 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     /// PDFs are always left to right, so "left" is back and "right" forward.
     func turn(_ turn: PageTurn) {
         if !movingForReadAloud { readAloudStarter.pageMovedByHand() }
+        let paginated = state.flow != .scrolled && !userZoomed
+        guard paginated, !reducedMotion, !movingForReadAloud else { return turnInstantly(turn) }
+        switch settings.pageTurnStyle {
+        case .curl: curl(turn)
+        case .slide: slide(turn)
+        case .none: turnInstantly(turn)
+        }
+    }
+
+    /// Whether there is a page to turn to (a turn past either end does
+    /// nothing, and must not draw a curl).
+    private func canTurn(_ turn: PageTurn) -> Bool {
+        turn.isForward ? pdfView.canGoToNextPage : pdfView.canGoToPreviousPage
+    }
+
+    private func turnInstantly(_ turn: PageTurn) {
         if turn.isForward { pdfView.goToNextPage(nil) } else { pdfView.goToPreviousPage(nil) }
+    }
+
+    /// Slide: the new page pushed in from the side it comes from.
+    private func slide(_ turn: PageTurn) {
+        guard canTurn(turn) else { return }
+        let push = CATransition()
+        push.type = .push
+        push.subtype = turn.isForward ? .fromRight : .fromLeft
+        push.duration = 0.25
+        push.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        pdfView.layer?.add(push, forKey: "turn")
+        turnInstantly(turn)
+    }
+
+    /// Page Curl: as for books (ReaderViewController+PageTurn). A picture of
+    /// the pages as they are covers them, the PDF turns underneath, and the
+    /// leaf is drawn swinging from the old picture to a picture of the new
+    /// pages. Quick turns, one after another, are instant.
+    private func curl(_ turn: PageTurn) {
+        guard canTurn(turn) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let rapid = now - lastTurnRequest < 0.45
+        lastTurnRequest = now
+        turnGeneration += 1
+        if let previous = pageTurn {
+            previous.finish()
+            previous.removeFromSuperview()
+            pageTurn = nil
+        }
+        guard !rapid, let before = pagesPicture() else {
+            log.debug("pdf page turn: no curl (rapid \(rapid))")
+            return turnInstantly(turn)
+        }
+        // Only the pages curl, not the light around them (as on iOS): the
+        // leaf is the page (or the spread), and round it the live glow fades
+        // from the old pages' colours to the new ones' as the leaf turns.
+        let rectsBefore = pageRects()
+        guard let start = curlGeometry(rectsBefore) else { return turnInstantly(turn) }
+        let overlay = PageTurnView(frame: start.frame)
+        overlay.coversUncovered = true
+        // Over the pages and the ribbon, under the controls.
+        view.addSubview(overlay, positioned: .above, relativeTo: ribbon)
+        guard let cover = crop(before, to: start.frame) else {
+            overlay.removeFromSuperview()
+            return turnInstantly(turn)
+        }
+        overlay.cover(with: cover)
+        pageTurn = overlay
+        let generation = turnGeneration
+        turnInstantly(turn)
+        // PDFKit draws the new pages on its next pass.
+        DispatchQueue.main.async { [weak self, weak overlay] in
+            guard let self, let overlay else { return }
+            let remove = { [weak self, weak overlay] in
+                overlay?.removeFromSuperview()
+                if self?.pageTurn === overlay { self?.pageTurn = nil }
+            }
+            // At the end the leaf does not vanish in one frame: it stays a
+            // moment, then fades over the live pages (the same pages, so the
+            // fade cannot be seen). Taken away at once, one strip of the old
+            // page showed by the spine for a single frame as it went (a
+            // recording, 28 Nov 2026): PDFKit's own drawing there came a
+            // frame late, or the leaf was drawn once at rest as it went.
+            let settle = { [weak overlay] in
+                guard let overlay, overlay.superview != nil else { return remove() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak overlay] in
+                    guard let overlay, overlay.superview != nil else { return remove() }
+                    NSAnimationContext.runAnimationGroup({ context in
+                        context.duration = 0.15
+                        overlay.animator().alphaValue = 0
+                    }, completionHandler: remove)
+                }
+            }
+            // Both pictures cut to the region of the pages that were on show
+            // (as on iOS: the same region, unless the pages differ in size).
+            guard generation == self.turnGeneration, let after = self.pagesPicture(),
+                  let a = self.crop(before, to: start.frame), let b = self.crop(after, to: start.frame)
+            else { return remove() }
+            log.debug("pdf page turn: curl (\(start.spread ? "about a spine" : "one page", privacy: .public)) in \(String(describing: start.frame), privacy: .public), pages \(String(describing: rectsBefore), privacy: .public)")
+            overlay.run(before: a, after: b, direction: turn.isForward ? .towardLeft : .towardRight,
+                        twoPages: start.spread, completion: settle)
+        }
+    }
+
+    /// The pages on screen, in the root view's coordinates, left to right.
+    private func pageRects() -> [CGRect] {
+        guard let document = pdfView.document else { return [] }
+        return visiblePages.compactMap { document.page(at: $0) }
+            .map { view.convert(pdfView.convert($0.bounds(for: pdfView.displayBox), from: $0), from: pdfView) }
+            .sorted { $0.minX < $1.minX }
+    }
+
+    /// Where a curl turns (in the root view's coordinates), from the pages
+    /// on show as it begins, and whether it turns about a spine, as on iOS:
+    /// - Two pages side by side: one leaf about the spine between them.
+    /// - A page alone clearly wider than tall (a fifth or more, the line
+    ///   iOS draws between a page and a spread on one page): about its
+    ///   middle, as two pages would. A square page is a page: by a plain
+    ///   "wider than tall", a fraction of a point decided it.
+    /// - Any other page alone (One Page, or the cover or last page alone in
+    ///   Two Pages, which PDFKit centres): the page swings about its left edge.
+    /// The region is on whole pixels, outwards: the pictures include the
+    /// light round the pages, so a part pixel beyond them is the glow, where
+    /// cutting inwards left slivers of the live (already turned) page
+    /// uncovered down the spine, which flickered as the leaf turned.
+    private func curlGeometry(_ rects: [CGRect]) -> (frame: CGRect, spread: Bool)? {
+        guard let first = rects.first else { return nil }
+        let scale = view.window?.backingScaleFactor ?? 2
+        func snap(_ value: CGFloat, _ rule: FloatingPointRoundingRule) -> CGFloat { (value * scale).rounded(rule) / scale }
+        let union = rects.dropFirst().reduce(first) { $0.union($1) }.intersection(pdfView.frame)
+        guard !union.isEmpty else { return nil }
+        let region = CGRect(x: snap(union.minX, .down), y: snap(union.minY, .down),
+                            width: snap(union.maxX, .up) - snap(union.minX, .down),
+                            height: snap(union.maxY, .up) - snap(union.minY, .down))
+        var spine: CGFloat?
+        if rects.count == 2 {
+            // The pages touch (PDFKit overlaps them by a part point): the
+            // spine is between the left page's end and the right's start.
+            spine = (rects[0].maxX + rects[1].minX) / 2
+        } else if first.width >= first.height * 1.2 {
+            spine = union.midX
+        }
+        guard let spine else { return (region, false) }
+        // Two halves of equal width either side of the spine (PageTurnView
+        // turns about its middle), wide enough for the wider page.
+        let middle = snap(spine, .toNearestOrAwayFromZero)
+        // Within the PDF view, whose picture it is cut from: pages of
+        // different widths with the wider one near the window's edge have no
+        // room for two equal halves, and turn as one region instead.
+        let half = max(middle - region.minX, region.maxX - middle)
+        guard half > 0, middle - half >= pdfView.frame.minX, middle + half <= pdfView.frame.maxX
+        else { return (region, false) }
+        return (CGRect(x: middle - half, y: region.minY, width: half * 2, height: region.height), true)
+    }
+
+    /// Part of a picture of the PDF view (`pagesPicture`), by a rect in the
+    /// root view's coordinates.
+    private func crop(_ picture: CGImage, to rect: CGRect) -> CGImage? {
+        let frame = pdfView.frame
+        let scale = CGFloat(picture.width) / max(frame.width, 1)
+        var local = rect.offsetBy(dx: -frame.minX, dy: -frame.minY)
+        // Pictures count rows from the top.
+        if !view.isFlipped { local.origin.y = frame.height - local.maxY }
+        let pixels = CGRect(x: local.minX * scale, y: local.minY * scale,
+                            width: local.width * scale, height: local.height * scale).integral
+        return picture.cropping(to: pixels)
+    }
+
+    /// The pages as the reader sees them, the glow and the ribbon included,
+    /// the size of the PDF view.
+    private func pagesPicture() -> CGImage? {
+        view.layoutSubtreeIfNeeded()
+        let rect = pdfView.frame
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        let scale = view.window?.backingScaleFactor ?? 2
+        let width = Int(rect.width * scale), height = Int(rect.height * scale)
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+        context.scaleBy(x: scale, y: scale)
+        // The theme's colour, then each layer of what is on screen.
+        context.setFillColor(currentTheme.nsBackground.cgColor)
+        context.fill(CGRect(origin: .zero, size: rect.size))
+        for part in [ambient, pdfView, ribbon] as [NSView] where !part.isHidden {
+            guard let rep = part.bitmapImageRepForCachingDisplay(in: part.bounds) else { continue }
+            part.cacheDisplay(in: part.bounds, to: rep)
+            guard var image = rep.cgImage else { continue }
+            // Invert Colours is a filter on the PDF view's layer, which a
+            // cached drawing leaves out: applied here too.
+            if part === pdfView, settings.invertPDF, let inverted = Self.inverted(image) { image = inverted }
+            // The part's place within the PDF view's frame (both in the root's
+            // coordinates, which count up from the bottom as the context does).
+            var frame = view.convert(part.bounds, from: part)
+            frame.origin.x -= rect.minX
+            frame.origin.y -= rect.minY
+            if view.isFlipped { frame.origin.y = rect.height - frame.maxY }
+            context.draw(image, in: frame)
+        }
+        return context.makeImage()
+    }
+
+    private static func inverted(_ image: CGImage) -> CGImage? {
+        guard let filter = CIFilter(name: "CIColorInvert") else { return nil }
+        filter.setValue(CIImage(cgImage: image), forKey: kCIInputImageKey)
+        guard let output = filter.outputImage else { return nil }
+        return CIContext().createCGImage(output, from: output.extent)
     }
 
     func jump(to href: String, keepOrigin: Bool) {
@@ -523,6 +811,16 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                     // The windows as the window server draws them (pages
                     // and the light around them as the reader sees them).
                     DebugHooks.snapshotWindows(name: "\(bookName)-\(i)")
+                } else if s == "@curlframes" {
+                    // A page turn forward, captured frame by frame
+                    // ("<book>-<n>-frame-<k>.png").
+                    if let window = self.view.window {
+                        self.turn(.right)
+                        DebugHooks.captureFrames(of: window, name: "\(bookName)-\(i)")
+                    }
+                } else if s.hasPrefix("@layout:"), let layout = ReadingLayout(rawValue: String(s.dropFirst("@layout:".count))) {
+                    // "@layout:twoPages": the Layout choice (onePage, twoPages, scroll).
+                    self.setLayout(layout)
                 } else if s.hasPrefix("@resize:") {
                     // "@resize:900x700": the window's content size, as for books.
                     let parts = s.dropFirst("@resize:".count).split(separator: "x").compactMap { Double($0) }
@@ -541,7 +839,10 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                         log.notice("step not understood by the PDF reader: \(s, privacy: .public)")
                     }
                 }
-                log.info("step: \(s, privacy: .public) page \(self.currentIndex + 1)")
+                if let sv = self.pdfView.documentView?.enclosingScrollView {
+                    log.info("scroll: zoomed \(self.userZoomed) h \(sv.hasHorizontalScroller) v \(sv.hasVerticalScroller) doc \(String(describing: sv.documentView?.frame.size), privacy: .public) clip \(String(describing: sv.contentView.bounds), privacy: .public) insets \(sv.contentInsets.top) style \(sv.scrollerStyle.rawValue)")
+                }
+                log.info("step: \(s, privacy: .public) page \(self.currentIndex + 1), on screen \(self.visiblePages.map { $0 + 1 }, privacy: .public), as book \(self.pdfView.displaysAsBook)")
                 step(i + 1)
             }
         }

@@ -24,6 +24,14 @@ final class PageTurnView: NSView {
 
     private let container = CALayer()
     private var finished: (() -> Void)?
+    /// What the leaf uncovers is drawn from picture B too, rather than left
+    /// to the live view underneath (already turned). PDFs (PDFKit can draw a
+    /// newly shown page in pieces, which flickered by the spine as the leaf
+    /// uncovered it; reported 28 Nov 2026). The whole region is then the
+    /// animation's own until it ends.
+    var coversUncovered = false
+    /// Picture B, for `finish` (PDFs, `coversUncovered`).
+    private var after: CGImage?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -56,6 +64,7 @@ final class PageTurnView: NSView {
     func run(before a: CGImage, after b: CGImage, direction: Direction, twoPages: Bool,
              completion: @escaping () -> Void) {
         finished = completion
+        after = b
         if twoPages { return runSpread(before: a, after: b, forward: direction == .towardLeft) }
         let leftward = direction == .towardLeft
         CATransaction.begin()
@@ -87,6 +96,7 @@ final class PageTurnView: NSView {
             back = (0...1, 0)
         }
 
+        if coversUncovered, leftward { container.addSublayer(imageLayer(b, part: 0...1, anchorX: 0.5)) }
         if let staticPart { container.addSublayer(imageLayer(a, part: staticPart, anchorX: 0.5)) }
         let frontLayer = front.map { imageLayer(a, part: $0.part, anchorX: $0.anchor) }
         let backLayer = back.map { imageLayer(b, part: $0.part, anchorX: $0.anchor) }
@@ -152,6 +162,9 @@ final class PageTurnView: NSView {
         // until the leaf covers it. The page it uncovers is the real one
         // underneath (already turned).
         let landing: ClosedRange<CGFloat> = forward ? 0...0.5 : 0.5...1
+        if coversUncovered {
+            container.addSublayer(imageLayer(b, part: forward ? 0.5...1 : 0...0.5, anchorX: 0.5))
+        }
         container.addSublayer(imageLayer(a, part: landing, anchorX: 0.5))
 
         // Shadows on the two pages, darkest at the spine.
@@ -200,13 +213,21 @@ final class PageTurnView: NSView {
         // settles, so the leaf lands without a jolt.
         func ease(_ x: Double) -> Double { (1 - cos(Double.pi * min(max(x, 0), 1))) / 2 }
         let lead = 0.2 // how far the outer edge runs ahead, as a share of the turn
+        // The leaf comes to rest a fifth of a degree short of flat, never at
+        // exactly half a turn: −180° and +180° are the same angle, and on
+        // the last frame Core Animation could take the other one, sweeping
+        // the strip at the spine back through 0° so the old page showed
+        // there, flat, for a frame (three recordings, 28 Nov 2026). The
+        // difference cannot be seen, and a PDF's leaf gives way to a picture
+        // of the new pages straight after (`finish`).
+        let restAngle = Double.pi * (1 - 0.001)
         var angles: [[Double]] = Array(repeating: [], count: strips) // [strip][sample]
         var times: [NSNumber] = []
         var middle: [Double] = []
         for k in 0...samples {
             let t = Double(k) / Double(samples)
-            let spineAngle = Double.pi * ease((t - lead) / (1 - lead))
-            let edgeAngle = Double.pi * ease(t / (1 - lead))
+            let spineAngle = restAngle * ease((t - lead) / (1 - lead))
+            let edgeAngle = restAngle * ease(t / (1 - lead))
             let peel = 2 - t // 2: bend near the edge; 1: an even curve
             for i in 0..<strips {
                 let along = Double(i) / Double(strips - 1)
@@ -263,9 +284,18 @@ final class PageTurnView: NSView {
         layer.contents = image
         layer.contentsGravity = .resize
         layer.contentsScale = window?.backingScaleFactor ?? 2
-        layer.contentsRect = CGRect(x: x.lowerBound / width, y: 0, width: (x.upperBound - x.lowerBound) / width, height: 1)
-        // A hair wider than the strip, so no seams show between strips.
-        layer.frame = CGRect(x: -0.25, y: 0, width: size.width + 0.5, height: size.height)
+        // A point wider than the strip on each side (inside the picture), its
+        // slice of the picture widened to match, so strips overlap and no
+        // seams show between them. A hair was enough while strips were whole
+        // pixels wide; a PDF's spread (PDFReaderViewController) makes them
+        // fractional, and the soft edges of neighbouring strips let the page
+        // underneath flicker through down the leaf (reported 28 Nov 2026).
+        let overlap: CGFloat = 1
+        let lower = max(0, x.lowerBound - overlap), upper = min(width, x.upperBound + overlap)
+        layer.contentsRect = CGRect(x: lower / width, y: 0, width: (upper - lower) / width, height: 1)
+        // Mirrored on the back face, which is turned round.
+        let before = x.lowerBound - lower, after = upper - x.upperBound
+        layer.frame = CGRect(x: -(back ? after : before), y: 0, width: size.width + before + after, height: size.height)
         layer.isDoubleSided = false
         layer.allowsEdgeAntialiasing = true
         if back { layer.transform = CATransform3DMakeRotation(.pi, 0, 1, 0) }
@@ -306,6 +336,20 @@ final class PageTurnView: NSView {
     func finish() {
         guard let finished else { return }
         self.finished = nil
+        // PDFs: the leaf gives way to a still picture of the new pages the
+        // moment the turn is over, so its last position is never drawn
+        // again. On a reader's Mac the strip by the spine, the one that
+        // ends at exactly half a turn, showed the front of the old page
+        // there instead of the back (the new one): a white bar while the
+        // PDF reader held the end and faded it, and a one-frame flash
+        // before that (recordings, 28 Nov 2026).
+        if coversUncovered, let after {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            container.sublayerTransform = CATransform3DIdentity
+            container.sublayers = [imageLayer(after, part: 0...1, anchorX: 0.5)]
+            CATransaction.commit()
+        }
         finished()
     }
 
