@@ -151,12 +151,13 @@ jobs:
       - name: Sign the update and write the appcast
         # Sparkle (docs/updates.md): the disk image is signed with the
         # project's EdDSA key, and appcast.xml says it is the latest version.
-        # Not for a test of the download (a suffixed tag), nor without the key.
+        # Test releases (a suffixed tag) get one too, so updating can be tried
+        # before a release: nobody is offered anything until an appcast is
+        # uploaded to the website by hand. Not without the key.
         env:
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: |
           NAME="${TAG#v}"; VERSION="${NAME%%-*}"
-          case "$NAME" in *-*) echo "A test release: no appcast."; exit 0 ;; esac
           if [ -z "$SPARKLE_ED_PRIVATE_KEY" ]; then echo "::warning::No SPARKLE_ED_PRIVATE_KEY: no appcast."; exit 0; fi
           # Sparkle's signing tool comes with the package Xcode fetched.
           SIGN=$(find build/DerivedData/SourcePackages/artifacts -name sign_update -type f -perm -u+x | head -1)
@@ -179,7 +180,7 @@ jobs:
             <channel>
               <title>Platen Reader</title>
               <item>
-                <title>Platen Reader $VERSION</title>
+                <title>Platen Reader $NAME</title>
                 <pubDate>$DATE</pubDate>
                 <sparkle:version>$GITHUB_RUN_NUMBER</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
