@@ -34,6 +34,8 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     /// and whether the reader has zoomed away from it.
     private var fitScale: CGFloat = 1
     private var userZoomed = false
+    /// The pages the last fit was for: new pages on show are fitted again.
+    private var lastFittedPages: [Int] = []
     private var applyingScale = false
     /// Behind the pages: their own colours, softened and stretched to fill
     /// whatever room the window leaves around them (Ambient Light, as on
@@ -244,23 +246,57 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
             updateScrollers()
             return
         }
-        var size = page.bounds(for: pdfView.displayBox).size
-        if page.rotation % 180 != 0 { size = CGSize(width: size.height, height: size.width) }
-        let across: CGFloat = pdfView.displayMode == .twoUp ? 2 : 1
-        let margin: CGFloat = 16
-        // The room the pages really have: less what the window's title bar
-        // covers (the scroll view is inset under it), and PDFKit's own
-        // margins around each page (in the page's units, so they scale with
-        // it). Without these a single page in a tall window was cut off at
-        // the bottom, with a scroll bar (reported 28 Nov 2026).
+        // The pages on show, side by side (as on iOS): a page of another
+        // shape is fitted when it is turned to, not left at the last page's
+        // size (`reportPage`).
+        let document = pdfView.document
+        var shown = visiblePages.compactMap { document?.page(at: $0) }
+        if shown.isEmpty { shown = [page] }
+        lastFittedPages = visiblePages
+        let sizes = shown.map { page -> CGSize in
+            let box = page.bounds(for: pdfView.displayBox).size
+            return page.rotation % 180 == 0 ? box : CGSize(width: box.height, height: box.width)
+        }
+        let size = CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+        let across = CGFloat(sizes.count)
+        // The pages fill the window, as on iOS: no margin of our own, and
+        // under the title bar too, which fades with the controls (and is
+        // glass over the page while they are up, as the bar at the bottom
+        // is). AppKit insets the scroll view below the title bar by itself,
+        // which left a band at the top and the page too small (reported 28
+        // Nov 2026), so that is turned off.
+        if let scrollView = pdfView.documentView?.enclosingScrollView {
+            if scrollView.automaticallyAdjustsContentInsets { scrollView.automaticallyAdjustsContentInsets = false }
+            let none = NSEdgeInsetsZero
+            let current = scrollView.contentInsets
+            if current.top != none.top || current.bottom != none.bottom || current.left != none.left
+                || current.right != none.right { scrollView.contentInsets = none }
+        }
+        // PDFKit's own margins around each page (in the page's units, so
+        // they scale with it). Without these a single page in a tall window
+        // was cut off at the bottom, with a scroll bar (reported 28 Nov 2026).
         let insets = pdfView.documentView?.enclosingScrollView?.contentInsets ?? NSEdgeInsetsZero
         let breaks = pdfView.displaysPageBreaks ? pdfView.pageBreakMargins : NSEdgeInsetsZero
-        let available = CGSize(width: max(pdfView.bounds.width - insets.left - insets.right - 2 * margin, 1),
-                               height: max(pdfView.bounds.height - insets.top - insets.bottom - 2 * margin, 1))
+        let available = CGSize(width: max(pdfView.bounds.width - insets.left - insets.right, 1),
+                               height: max(pdfView.bounds.height - insets.top - insets.bottom, 1))
         guard size.width > 0, size.height > 0 else { return }
-        let pageWidth = (size.width + breaks.left + breaks.right) * across
-        let pageHeight = size.height + breaks.top + breaks.bottom
-        fitScale = min(available.width / pageWidth, available.height / pageHeight)
+        var pageWidth = (size.width + breaks.left + breaks.right) * across
+        var pageHeight = size.height + breaks.top + breaks.bottom
+        // PDFKit pads its view of the pages by a little more than the page
+        // break margins (some points, in the page's units). Fitted without
+        // it, the pages were a few points too big for the window at full
+        // size, and PDFKit showed scroll bars (reported 28 Nov 2026). Its
+        // view's size (unscaled, in the page's units) is used when it is of
+        // the pages on show.
+        if let document = pdfView.documentView?.frame.size,
+           document.width >= size.width * across, document.width < size.width * across + 80,
+           document.height >= size.height, document.height < size.height + 80 {
+            pageWidth = document.width
+            pageHeight = document.height
+        }
+        // A hair under the exact fit: at the exact size, rounding made the
+        // pages a fraction wider than the window, and a scroll bar flashed.
+        fitScale = min(available.width / pageWidth, available.height / pageHeight) * 0.998
         setScale(fitScale)
         updateScrollers()
         #if DEBUG
@@ -345,6 +381,9 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         if !visible.contains(currentIndex) { visible.insert(currentIndex, at: 0) }
         model.pageChanged(to: visible.first ?? currentIndex, visible: visible, zoom: zoom)
         view.window?.subtitle = state.chapter
+        // Pages of another shape (or a page alone after a spread): fit them,
+        // unless the reader has zoomed in.
+        if state.flow != .scrolled, !userZoomed, visiblePages != lastFittedPages { fitToWindow() }
         updateAmbient()
         updateRibbon()
     }
@@ -778,6 +817,9 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                     } else {
                         log.notice("step not understood by the PDF reader: \(s, privacy: .public)")
                     }
+                }
+                if let sv = self.pdfView.documentView?.enclosingScrollView {
+                    log.info("scroll: zoomed \(self.userZoomed) h \(sv.hasHorizontalScroller) v \(sv.hasVerticalScroller) doc \(String(describing: sv.documentView?.frame.size), privacy: .public) clip \(String(describing: sv.contentView.bounds), privacy: .public) insets \(sv.contentInsets.top) style \(sv.scrollerStyle.rawValue)")
                 }
                 log.info("step: \(s, privacy: .public) page \(self.currentIndex + 1), on screen \(self.visiblePages.map { $0 + 1 }, privacy: .public), as book \(self.pdfView.displaysAsBook)")
                 step(i + 1)
