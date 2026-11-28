@@ -213,13 +213,21 @@ final class PageTurnView: NSView {
         // settles, so the leaf lands without a jolt.
         func ease(_ x: Double) -> Double { (1 - cos(Double.pi * min(max(x, 0), 1))) / 2 }
         let lead = 0.2 // how far the outer edge runs ahead, as a share of the turn
+        // The leaf comes to rest a fifth of a degree short of flat, never at
+        // exactly half a turn: −180° and +180° are the same angle, and on
+        // the last frame Core Animation could take the other one, sweeping
+        // the strip at the spine back through 0° so the old page showed
+        // there, flat, for a frame (three recordings, 28 Nov 2026). The
+        // difference cannot be seen, and a PDF's leaf gives way to a picture
+        // of the new pages straight after (`finish`).
+        let restAngle = Double.pi * (1 - 0.001)
         var angles: [[Double]] = Array(repeating: [], count: strips) // [strip][sample]
         var times: [NSNumber] = []
         var middle: [Double] = []
         for k in 0...samples {
             let t = Double(k) / Double(samples)
-            let spineAngle = Double.pi * ease((t - lead) / (1 - lead))
-            let edgeAngle = Double.pi * ease(t / (1 - lead))
+            let spineAngle = restAngle * ease((t - lead) / (1 - lead))
+            let edgeAngle = restAngle * ease(t / (1 - lead))
             let peel = 2 - t // 2: bend near the edge; 1: an even curve
             for i in 0..<strips {
                 let along = Double(i) / Double(strips - 1)
