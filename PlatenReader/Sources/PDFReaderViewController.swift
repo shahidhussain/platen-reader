@@ -567,6 +567,22 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                 overlay?.removeFromSuperview()
                 if self?.pageTurn === overlay { self?.pageTurn = nil }
             }
+            // At the end the leaf does not vanish in one frame: it stays a
+            // moment, then fades over the live pages (the same pages, so the
+            // fade cannot be seen). Taken away at once, one strip of the old
+            // page showed by the spine for a single frame as it went (a
+            // recording, 28 Nov 2026): PDFKit's own drawing there came a
+            // frame late, or the leaf was drawn once at rest as it went.
+            let settle = { [weak overlay] in
+                guard let overlay, overlay.superview != nil else { return remove() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak overlay] in
+                    guard let overlay, overlay.superview != nil else { return remove() }
+                    NSAnimationContext.runAnimationGroup({ context in
+                        context.duration = 0.15
+                        overlay.animator().alphaValue = 0
+                    }, completionHandler: remove)
+                }
+            }
             // Both pictures cut to the region of the pages that were on show
             // (as on iOS: the same region, unless the pages differ in size).
             guard generation == self.turnGeneration, let after = self.pagesPicture(),
@@ -574,7 +590,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
             else { return remove() }
             log.debug("pdf page turn: curl (\(start.spread ? "about a spine" : "one page", privacy: .public)) in \(String(describing: start.frame), privacy: .public), pages \(String(describing: rectsBefore), privacy: .public)")
             overlay.run(before: a, after: b, direction: turn.isForward ? .towardLeft : .towardRight,
-                        twoPages: start.spread, completion: remove)
+                        twoPages: start.spread, completion: settle)
         }
     }
 
