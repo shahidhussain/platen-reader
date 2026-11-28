@@ -219,8 +219,16 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         guard pdfView.document != nil else { return }
         let mode: PDFDisplayMode = state.flow == .scrolled ? .singlePageContinuous
             : settings.pageLayout == .two ? .twoUp : .singlePage
-        // Pages touch in Two Pages, as on iOS; elsewhere PDFKit's own margin.
-        pdfView.displaysPageBreaks = mode != .twoUp
+        // As on iOS: no margin round the pages in One Page or Two Pages (where
+        // they touch), so they reach the window's edges; PDFKit's own gap
+        // between pages only in Scroll. (One Page kept the margin until 28
+        // Nov 2026, a band at the top and bottom of a page that filled the
+        // window's height.)
+        let breaks = mode == .singlePageContinuous
+        if pdfView.displaysPageBreaks != breaks {
+            pdfView.displaysPageBreaks = breaks
+            if mode == pdfView.displayMode, !userZoomed { fitToWindow() }
+        }
         if pdfView.displayMode != mode {
             let page = pdfView.currentPage
             if mode == .twoUp, let page, let document = pdfView.document { pairSpreads(from: document.index(for: page)) }
