@@ -549,34 +549,40 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     /// Where a curl turns (in the root view's coordinates), from the pages
     /// on show as it begins, and whether it turns about a spine, as on iOS:
     /// - Two pages side by side: one leaf about the spine between them.
-    /// - A page alone wider than tall (a book's spread on one PDF page):
-    ///   about its middle, as two pages would.
+    /// - A page alone clearly wider than tall (a fifth or more, the line
+    ///   iOS draws between a page and a spread on one page): about its
+    ///   middle, as two pages would. A square page is a page: by a plain
+    ///   "wider than tall", a fraction of a point decided it.
     /// - Any other page alone (One Page, or the cover or last page alone in
     ///   Two Pages, which PDFKit centres): the page swings about its left edge.
-    /// The region is on whole pixels, inwards, so no hairline of the
-    /// background shows down the fold or along the edges (as on iOS).
+    /// The region is on whole pixels, outwards: the pictures include the
+    /// light round the pages, so a part pixel beyond them is the glow, where
+    /// cutting inwards left slivers of the live (already turned) page
+    /// uncovered down the spine, which flickered as the leaf turned.
     private func curlGeometry(_ rects: [CGRect]) -> (frame: CGRect, spread: Bool)? {
         guard let first = rects.first else { return nil }
         let scale = view.window?.backingScaleFactor ?? 2
         func snap(_ value: CGFloat, _ rule: FloatingPointRoundingRule) -> CGFloat { (value * scale).rounded(rule) / scale }
         let union = rects.dropFirst().reduce(first) { $0.union($1) }.intersection(pdfView.frame)
         guard !union.isEmpty else { return nil }
-        let region = CGRect(x: snap(union.minX, .up), y: snap(union.minY, .up),
-                            width: snap(union.maxX, .down) - snap(union.minX, .up),
-                            height: snap(union.maxY, .down) - snap(union.minY, .up))
+        let region = CGRect(x: snap(union.minX, .down), y: snap(union.minY, .down),
+                            width: snap(union.maxX, .up) - snap(union.minX, .down),
+                            height: snap(union.maxY, .up) - snap(union.minY, .down))
         var spine: CGFloat?
         if rects.count == 2 {
-            spine = rects[0].maxX // the pages touch
-        } else if first.width > first.height {
+            // The pages touch (PDFKit overlaps them by a part point): the
+            // spine is between the left page's end and the right's start.
+            spine = (rects[0].maxX + rects[1].minX) / 2
+        } else if first.width >= first.height * 1.2 {
             spine = union.midX
         }
         guard let spine else { return (region, false) }
         // Two halves of equal width either side of the spine (PageTurnView
-        // turns about its middle). Pages a pixel or two apart in width are
-        // taken at the narrower, so no leaf takes in what is beyond its page.
+        // turns about its middle), wide enough for the wider page.
         let middle = snap(spine, .toNearestOrAwayFromZero)
-        let left = middle - region.minX, right = region.maxX - middle
-        let half = abs(left - right) <= 2 / scale ? min(left, right) : max(left, right)
+        // (Within the PDF view, whose picture it is cut from.)
+        let half = min(max(middle - region.minX, region.maxX - middle),
+                       middle - pdfView.frame.minX, pdfView.frame.maxX - middle)
         guard half > 0 else { return (region, false) }
         return (CGRect(x: middle - half, y: region.minY, width: half * 2, height: region.height), true)
     }
