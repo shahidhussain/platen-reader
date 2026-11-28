@@ -510,6 +510,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         let rectsBefore = pageRects()
         guard let start = curlGeometry(rectsBefore) else { return turnInstantly(turn) }
         let overlay = PageTurnView(frame: start.frame)
+        overlay.coversUncovered = true
         // Over the pages and the ribbon, under the controls.
         view.addSubview(overlay, positioned: .above, relativeTo: ribbon)
         guard let cover = crop(before, to: start.frame) else {
@@ -750,6 +751,13 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                     // The windows as the window server draws them (pages
                     // and the light around them as the reader sees them).
                     DebugHooks.snapshotWindows(name: "\(bookName)-\(i)")
+                } else if s == "@curlframes" {
+                    // A page turn forward, captured frame by frame
+                    // ("<book>-<n>-frame-<k>.png").
+                    if let window = self.view.window {
+                        self.turn(.right)
+                        DebugHooks.captureFrames(of: window, name: "\(bookName)-\(i)")
+                    }
                 } else if s.hasPrefix("@layout:"), let layout = ReadingLayout(rawValue: String(s.dropFirst("@layout:".count))) {
                     // "@layout:twoPages": the Layout choice (onePage, twoPages, scroll).
                     self.setLayout(layout)

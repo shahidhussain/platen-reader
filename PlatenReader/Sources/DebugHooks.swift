@@ -97,6 +97,28 @@ enum DebugHooks {
         }
     }
 
+    /// A window as the window server draws it, `count` times, `interval`
+    /// seconds apart, starting now: an animation frame by frame (a page
+    /// curl), as `<name>-frame-<k>.png`. The pictures are kept in memory
+    /// until the last, so saving them does not slow the capture.
+    static func captureFrames(of window: NSWindow, name: String, count: Int = 24, interval: TimeInterval = 0.025) {
+        guard let dir = ProcessInfo.processInfo.environment["PLATEN_SNAPSHOT_DIR"] else { return }
+        var frames: [CGImage] = []
+        func take(_ k: Int) {
+            if let image = windowServerImage(of: window) { frames.append(image) }
+            guard k + 1 < count else {
+                for (i, image) in frames.enumerated() {
+                    let url = URL(fileURLWithPath: dir).appendingPathComponent(String(format: "%@-frame-%02d.png", name, i))
+                    try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: url)
+                }
+                log.info("frames: \(frames.count) of \(name, privacy: .public)")
+                return
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + interval) { take(k + 1) }
+        }
+        take(0)
+    }
+
     /// Home's lists for design checks (with `PLATEN_TEST_HOME`):
     /// `PLATEN_HOME_BOOKS=<path>|<path>` adds books to Recent Books,
     /// `PLATEN_HOME_FAVOURITES=<path>|…` to Favourites, and

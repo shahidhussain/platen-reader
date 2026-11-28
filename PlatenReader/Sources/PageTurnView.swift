@@ -24,6 +24,12 @@ final class PageTurnView: NSView {
 
     private let container = CALayer()
     private var finished: (() -> Void)?
+    /// What the leaf uncovers is drawn from picture B too, rather than left
+    /// to the live view underneath (already turned). PDFs (PDFKit can draw a
+    /// newly shown page in pieces, which flickered by the spine as the leaf
+    /// uncovered it; reported 28 Nov 2026). The whole region is then the
+    /// animation's own until it ends.
+    var coversUncovered = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -87,6 +93,7 @@ final class PageTurnView: NSView {
             back = (0...1, 0)
         }
 
+        if coversUncovered, leftward { container.addSublayer(imageLayer(b, part: 0...1, anchorX: 0.5)) }
         if let staticPart { container.addSublayer(imageLayer(a, part: staticPart, anchorX: 0.5)) }
         let frontLayer = front.map { imageLayer(a, part: $0.part, anchorX: $0.anchor) }
         let backLayer = back.map { imageLayer(b, part: $0.part, anchorX: $0.anchor) }
@@ -152,6 +159,9 @@ final class PageTurnView: NSView {
         // until the leaf covers it. The page it uncovers is the real one
         // underneath (already turned).
         let landing: ClosedRange<CGFloat> = forward ? 0...0.5 : 0.5...1
+        if coversUncovered {
+            container.addSublayer(imageLayer(b, part: forward ? 0.5...1 : 0...0.5, anchorX: 0.5))
+        }
         container.addSublayer(imageLayer(a, part: landing, anchorX: 0.5))
 
         // Shadows on the two pages, darkest at the spine.
