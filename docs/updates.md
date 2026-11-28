@@ -69,5 +69,21 @@ updater.
    `shahidhussain.com/projects/platen-reader/appcast.xml`, replacing the
    old one. Until it is uploaded, nobody is offered the new version.
 
-A tag with a suffix (`v1.0.11-rc1`) makes a pre-release with no appcast, so
-testing the download never offers an update to anyone.
+A tag with a suffix (`v1.0.11-rc1`) makes a pre-release, with an appcast of
+its own attached like any other. Nothing is offered to anyone unless that
+appcast is uploaded, so it is there only for testing updates.
+
+## Testing an update before a release
+
+Sparkle compares build numbers (the workflow's run number), so a later
+candidate is newer than an earlier one even with the same version.
+
+1. Push `v<version>-rc1`, then install that disk image.
+2. Push `v<version>-rc2`, and upload rc2's `appcast.xml` to the website.
+3. In rc1, choose **Platen Reader › Check for Updates…**: it should offer
+   rc2, download it, check its signature, and restart into it (the About
+   window then shows rc2's build number).
+4. Before the real release goes out, its own appcast replaces rc2's, so no
+   copy is ever pointed at a test build afterwards. (Until the first real
+   release only test candidates look at the appcast, so testing against
+   the real address affects nobody.)
