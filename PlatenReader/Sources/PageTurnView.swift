@@ -263,9 +263,18 @@ final class PageTurnView: NSView {
         layer.contents = image
         layer.contentsGravity = .resize
         layer.contentsScale = window?.backingScaleFactor ?? 2
-        layer.contentsRect = CGRect(x: x.lowerBound / width, y: 0, width: (x.upperBound - x.lowerBound) / width, height: 1)
-        // A hair wider than the strip, so no seams show between strips.
-        layer.frame = CGRect(x: -0.25, y: 0, width: size.width + 0.5, height: size.height)
+        // A point wider than the strip on each side (inside the picture), its
+        // slice of the picture widened to match, so strips overlap and no
+        // seams show between them. A hair was enough while strips were whole
+        // pixels wide; a PDF's spread (PDFReaderViewController) makes them
+        // fractional, and the soft edges of neighbouring strips let the page
+        // underneath flicker through down the leaf (reported 28 Nov 2026).
+        let overlap: CGFloat = 1
+        let lower = max(0, x.lowerBound - overlap), upper = min(width, x.upperBound + overlap)
+        layer.contentsRect = CGRect(x: lower / width, y: 0, width: (upper - lower) / width, height: 1)
+        // Mirrored on the back face, which is turned round.
+        let before = x.lowerBound - lower, after = upper - x.upperBound
+        layer.frame = CGRect(x: -(back ? after : before), y: 0, width: size.width + before + after, height: size.height)
         layer.isDoubleSided = false
         layer.allowsEdgeAntialiasing = true
         if back { layer.transform = CATransform3DMakeRotation(.pi, 0, 1, 0) }
