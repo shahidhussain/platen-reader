@@ -30,6 +30,8 @@ final class PageTurnView: NSView {
     /// uncovered it; reported 28 Nov 2026). The whole region is then the
     /// animation's own until it ends.
     var coversUncovered = false
+    /// Picture B, for `finish` (PDFs, `coversUncovered`).
+    private var after: CGImage?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -62,6 +64,7 @@ final class PageTurnView: NSView {
     func run(before a: CGImage, after b: CGImage, direction: Direction, twoPages: Bool,
              completion: @escaping () -> Void) {
         finished = completion
+        after = b
         if twoPages { return runSpread(before: a, after: b, forward: direction == .towardLeft) }
         let leftward = direction == .towardLeft
         CATransaction.begin()
@@ -325,6 +328,20 @@ final class PageTurnView: NSView {
     func finish() {
         guard let finished else { return }
         self.finished = nil
+        // PDFs: the leaf gives way to a still picture of the new pages the
+        // moment the turn is over, so its last position is never drawn
+        // again. On a reader's Mac the strip by the spine, the one that
+        // ends at exactly half a turn, showed the front of the old page
+        // there instead of the back (the new one): a white bar while the
+        // PDF reader held the end and faded it, and a one-frame flash
+        // before that (recordings, 28 Nov 2026).
+        if coversUncovered, let after {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            container.sublayerTransform = CATransform3DIdentity
+            container.sublayers = [imageLayer(after, part: 0...1, anchorX: 0.5)]
+            CATransaction.commit()
+        }
         finished()
     }
 

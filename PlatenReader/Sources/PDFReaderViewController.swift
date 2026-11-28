@@ -280,20 +280,15 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         let available = CGSize(width: max(pdfView.bounds.width - insets.left - insets.right, 1),
                                height: max(pdfView.bounds.height - insets.top - insets.bottom, 1))
         guard size.width > 0, size.height > 0 else { return }
-        var pageWidth = (size.width + breaks.left + breaks.right) * across
-        var pageHeight = size.height + breaks.top + breaks.bottom
-        // PDFKit pads its view of the pages by a little more than the page
-        // break margins (some points, in the page's units). Fitted without
-        // it, the pages were a few points too big for the window at full
-        // size, and PDFKit showed scroll bars (reported 28 Nov 2026). Its
-        // view's size (unscaled, in the page's units) is used when it is of
-        // the pages on show.
-        if let document = pdfView.documentView?.frame.size,
-           document.width >= size.width * across, document.width < size.width * across + 80,
-           document.height >= size.height, document.height < size.height + 80 {
-            pageWidth = document.width
-            pageHeight = document.height
-        }
+        // PDFKit pads a page by twice its page break margins (measured: a
+        // 612 × 792 page is laid out 628 × 811 with the default margins;
+        // two pages side by side, which have none, touch). Fitted with the
+        // margins once, the pages were a few points too big for the window
+        // and PDFKit showed scroll bars (reported 28 Nov 2026). (Its view's
+        // own size was used for a while, but at a turn it is still that of
+        // the pages before, and a spread of another size was fitted small.)
+        let pageWidth = (size.width + 2 * (breaks.left + breaks.right)) * across
+        let pageHeight = size.height + 2 * (breaks.top + breaks.bottom)
         // A hair under the exact fit: at the exact size, rounding made the
         // pages a fraction wider than the window, and a scroll bar flashed.
         fitScale = min(available.width / pageWidth, available.height / pageHeight) * 0.998
@@ -636,10 +631,12 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         // Two halves of equal width either side of the spine (PageTurnView
         // turns about its middle), wide enough for the wider page.
         let middle = snap(spine, .toNearestOrAwayFromZero)
-        // (Within the PDF view, whose picture it is cut from.)
-        let half = min(max(middle - region.minX, region.maxX - middle),
-                       middle - pdfView.frame.minX, pdfView.frame.maxX - middle)
-        guard half > 0 else { return (region, false) }
+        // Within the PDF view, whose picture it is cut from: pages of
+        // different widths with the wider one near the window's edge have no
+        // room for two equal halves, and turn as one region instead.
+        let half = max(middle - region.minX, region.maxX - middle)
+        guard half > 0, middle - half >= pdfView.frame.minX, middle + half <= pdfView.frame.maxX
+        else { return (region, false) }
         return (CGRect(x: middle - half, y: region.minY, width: half * 2, height: region.height), true)
     }
 
