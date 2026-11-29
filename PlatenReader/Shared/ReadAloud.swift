@@ -248,7 +248,9 @@ final class ReadAloudController {
 
     /// How long a page with only a picture on it stays before reading goes
     /// on.
-    nonisolated static let pictureLinger: TimeInterval = 2
+    /// About a second (the reader asked, 29 Nov 2026; it was 2): long
+    /// enough to see the page, short enough that a run of them moves on.
+    nonisolated static let pictureLinger: TimeInterval = 1
     /// The longest the page is waited for when asked about a picture (in the
     /// background the page does not answer: reading goes on).
     nonisolated static let pictureAnswerTimeout: TimeInterval = 1
