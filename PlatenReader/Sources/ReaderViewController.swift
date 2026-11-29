@@ -83,6 +83,16 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost {
         webView.menuCustomiser = { [weak self] menu in self?.customiseContextMenu(menu) }
         webView.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(webView)
+        #if DEBUG
+        // Snapshot runs (PLATEN_SNAPSHOT_DIR) go on behind other windows,
+        // and WebKit stops drawing a page whose window it thinks is covered:
+        // pictures of the window then showed an empty page (29 Nov 2026).
+        // A private switch, set only in Debug builds for these runs.
+        if ProcessInfo.processInfo.environment["PLATEN_SNAPSHOT_DIR"] != nil {
+            let selector = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+            if webView.responds(to: selector) { webView.perform(selector, with: false) }
+        }
+        #endif
 
         // A picture-only page's picture, full size, over the page.
         lonePictureView.translatesAutoresizingMaskIntoConstraints = false
