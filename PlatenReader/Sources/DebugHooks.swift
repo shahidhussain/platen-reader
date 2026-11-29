@@ -119,6 +119,44 @@ enum DebugHooks {
         take(0)
     }
 
+    /// The window, as the window server draws it, 30 times a second for
+    /// `seconds`: frames for a video
+    /// ("@record:<seconds>"). Each is saved at half size as
+    /// `<name>-rec-<milliseconds since the start>.jpg`, off the main thread,
+    /// so the app runs on as usual; scripts join them into a video.
+    static func recordFrames(of window: NSWindow, name: String, seconds: Double) {
+        guard let dir = ProcessInfo.processInfo.environment["PLATEN_SNAPSHOT_DIR"] else { return }
+        let number = UInt32(window.windowNumber)
+        let writer = DispatchQueue(label: "Platen Reader frame writer", qos: .utility)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let start = CFAbsoluteTimeGetCurrent()
+            var count = 0
+            let interval = 1.0 / 30 // 30 frames a second: enough, and the writer keeps up
+            while CFAbsoluteTimeGetCurrent() - start < seconds {
+                let due = start + Double(count) * interval
+                let wait = due - CFAbsoluteTimeGetCurrent()
+                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                let elapsed = Int((CFAbsoluteTimeGetCurrent() - start) * 1000)
+                guard let image = windowServerImage(number: number) else { count += 1; continue }
+                count += 1
+                writer.async {
+                    let width = image.width / 2, height = image.height / 2
+                    guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                                  bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                  bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue) else { return }
+                    context.interpolationQuality = .high
+                    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+                    guard let small = context.makeImage(),
+                          let data = NSBitmapImageRep(cgImage: small)
+                            .representation(using: .jpeg, properties: [.compressionFactor: 0.92]) else { return }
+                    let file = String(format: "%@-rec-%06d.jpg", name, elapsed)
+                    try? data.write(to: URL(fileURLWithPath: dir).appendingPathComponent(file))
+                }
+            }
+            writer.async { log.info("recorded \(count) frames of \(name, privacy: .public) in \(seconds) s") }
+        }
+    }
+
     /// Home's lists for design checks (with `PLATEN_TEST_HOME`):
     /// `PLATEN_HOME_BOOKS=<path>|<path>` adds books to Recent Books,
     /// `PLATEN_HOME_FAVOURITES=<path>|…` to Favourites, and
@@ -140,11 +178,15 @@ enum DebugHooks {
     /// The window as the window server draws it (CGWindowListCreateImage,
     /// looked up at run time as newer SDKs hide it; Debug builds only).
     private static func windowServerImage(of window: NSWindow) -> CGImage? {
+        windowServerImage(number: UInt32(window.windowNumber))
+    }
+
+    private static func windowServerImage(number: UInt32) -> CGImage? {
         typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else { return nil }
         let capture = unsafeBitCast(symbol, to: Capture.self)
         // .null bounds, .optionIncludingWindow (8), .boundsIgnoreFraming (1).
-        return capture(.null, 8, UInt32(window.windowNumber), 1)?.takeRetainedValue()
+        return capture(.null, 8, number, 1)?.takeRetainedValue()
     }
 
     /// Snapshot of native views (e.g. the failure message), which
@@ -216,6 +258,10 @@ extension ReaderViewController {
             log.info("acknowledgements: \(list.components.count, privacy: .public) components, \(list.texts.count, privacy: .public) licence texts")
         } else if step == "@snapwindows" {
             DebugHooks.snapshotWindows(name: "windows")
+        } else if step.hasPrefix("@record:"), let seconds = Double(step.dropFirst("@record:".count)),
+                  let window = self.view.window {
+            // "@record:8": eight seconds of frames for a video (recordFrames).
+            DebugHooks.recordFrames(of: window, name: "windows", seconds: seconds)
         } else if step.hasPrefix("@settings:"), let tab = Int(step.dropFirst("@settings:".count)) {
             // "@settings:0": Settings, on its first tab (Appearance).
             (NSApp.delegate as? AppDelegate)?.showSettings(tab: tab)

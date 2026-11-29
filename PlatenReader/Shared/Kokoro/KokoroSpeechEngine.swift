@@ -133,6 +133,9 @@ final class KokoroSpeechEngine: SpeechEngine {
         Self.prepareWordClasses()
         #if DEBUG
         Self.latest = self
+        // Recording videos of read aloud (PLATEN_MUTE_READ_ALOUD): silent,
+        // so nothing plays aloud on the machine; the words move as before.
+        if ProcessInfo.processInfo.environment["PLATEN_MUTE_READ_ALOUD"] != nil { player.volume = 0 }
         #endif
         // A different output (Bluetooth headphones on or off, AirPlay, the
         // speaker): iOS stops and reconfigures the engine, and the player's
