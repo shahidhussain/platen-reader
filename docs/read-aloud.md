@@ -399,7 +399,14 @@ lock-screen controls: the button's logic is the base reader's
   animation for the next page), and each word is underlined with a thin
   accent-coloured underline annotation on the page in memory (never saved:
   Platen does not write PDFs).
-- **What it cannot do.** A scanned PDF has no text (nothing is read).
+- **Pages with no words** (a picture book's pictures, a cover, a scanned
+  page): each is shown about a second (`ReadAloudController.pictureLinger`,
+  as a book's picture pages are), in its place among the sentences, so
+  reading started on one turns a page at a time to the first words instead
+  of sitting on it until the voice gets there (29 Nov 2026). Running heads
+  and page numbers do not count as words.
+- **What it cannot do.** A scanned PDF has no text (its pages are shown a
+  second each, and nothing is read).
   Footnotes, captions and sidebars are read where the PDF puts them;
   multi-column pages in the order the PDF was made; a drop capital may come
   out as a separate letter ("Asimple").

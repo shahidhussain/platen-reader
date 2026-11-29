@@ -436,14 +436,12 @@ extension View {
         }
         #if os(iOS)
         // The title sits in the bar with the buttons, so the grid gets the
-        // space, and to the left, beside the Back button, as the book's own
-        // title is in the reader (the reader asked, 27 Nov 2026): the bar's
-        // own centred title is left empty, and the folder's name is the
-        // first item on the left (`FolderTitle`). The navigation title is
-        // still set, for the Back button's menu. iOS's own
-        // Back button is at the top left (long-press it for the whole way
-        // back); a swipe across the page goes back too (SwipeBack), as does
-        // tapping the Home tab.
+        // space: the bar's own inline title, centred, as iOS sets it. (It
+        // was at the left beside the Back button for a while; the reader
+        // preferred it centred again, 29 Nov 2026.) iOS's own Back button is
+        // at the top left (long-press it for the whole way back); a swipe
+        // across the page goes back too (SwipeBack), as does tapping the Home
+        // tab.
         return self
             .navigationBarTitleDisplayMode(.inline)
             // The search field opens from the search button (and closes with
@@ -454,8 +452,6 @@ extension View {
                         placement: .navigationBarDrawer(displayMode: query.wrappedValue.isEmpty ? .automatic : .always),
                         prompt: Text("Title, author or file name"))
             .toolbar {
-                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
-                FolderTitle(name: name, maxWidth: max(80, width - 250))
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { searching.wrappedValue = true } label: { Label("Search", systemImage: "magnifyingglass") }
                 }
@@ -471,45 +467,6 @@ extension View {
         #endif
     }
 }
-
-#if os(iOS)
-/// The folder's name at the left of the bar, beside the Back button (as
-/// plain text: on iOS 26, without the glass a bar item is given). The
-/// bar's own centred title is hidden (`.principal`, empty).
-private struct FolderTitle: ToolbarContent {
-    let name: String
-    /// The most it may take: the bar's width less the Back button and the
-    /// two buttons on the right.
-    let maxWidth: CGFloat
-
-    var body: some ToolbarContent {
-        // (The iOS 26 modifier only where the SDK has it: CI builds with an
-        // older Xcode, as GlassSurface does.)
-        #if compiler(>=6.2)
-        if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarLeading) { title }
-                .sharedBackgroundVisibility(.hidden)
-        } else {
-            ToolbarItem(placement: .topBarLeading) { title }
-        }
-        #else
-        ToolbarItem(placement: .topBarLeading) { title }
-        #endif
-    }
-
-    private var title: some View {
-        Text(verbatim: name)
-            .font(.headline)
-            .lineLimit(1)
-            // Its whole width (a bar item is otherwise squeezed to a few
-            // letters), up to what the buttons leave: a long name ends in
-            // "…" short of them.
-            .frame(maxWidth: maxWidth, alignment: .leading)
-            .fixedSize(horizontal: true, vertical: false)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-#endif
 
 /// While covers are being made: a small bar floating at the bottom, with
 /// how many are done. Covers are made once and kept, so this shows the

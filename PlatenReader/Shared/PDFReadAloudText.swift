@@ -133,6 +133,14 @@ struct PDFReadAloudText {
     }
 
     /// Whether a line has letters or digits (else it is ornaments: "* * *").
+    /// Whether a page has any words to read, leaving out the header,
+    /// footer and page number (`edgeLines`): a page of only a picture, or a
+    /// scanned page, has none, and read aloud shows it a moment instead
+    /// (`PDFReadAloud`).
+    static func pageHasWords(_ text: String, edgeLines: Set<String>) -> Bool {
+        bodyLines(of: text, edgeLines: edgeLines).contains(where: hasWords)
+    }
+
     static func hasWords(_ line: Line) -> Bool {
         line.text.contains(where: { $0.isLetter || $0.isNumber })
     }

@@ -74,6 +74,14 @@ final class PDFReadAloud: ReadAloudSource {
         controller.onNothingToRead = { [weak self] in self?.state.readAloudFoundNoText += 1 }
         controller.mark = { [weak self] mark in self?.sentenceStarted(mark) }
         controller.markWord = { [weak self] mark, start, length in self?.wordStarted(mark, start: start, length: length) }
+        // A page with no words (a picture-book page, a cover): shown, and
+        // stayed on a moment, before reading goes on (`pictureLinger`).
+        controller.showPicture = { [weak self] mark, answer in
+            guard let self, self.following, let page = Self.picturePage(mark) else { return answer(false) }
+            self.host?.readAloudUnderline([])
+            self.host?.readAloudShow(page: page)
+            answer(true)
+        }
         self.controller = controller
         controller.start()
         state.readAloud = .starting
@@ -107,15 +115,25 @@ final class PDFReadAloud: ReadAloudSource {
         let generation = self.generation
         reader.next { [weak self] batch in
             guard let self, generation == self.generation, let controller = self.controller else { return }
-            let marked = batch.sentences.map { sentence -> ReadAloudSentence in
-                let mark = "s\(self.nextMark)"
-                self.nextMark += 1
-                self.sentences[mark] = (sentence.start, batch.runs(for: sentence))
-                return ReadAloudSentence(mark: mark, text: sentence.text)
+            let marked = batch.items.map { item -> ReadAloudSentence in
+                switch item {
+                case .picture(let page):
+                    return ReadAloudSentence(mark: "p\(page)", text: "", isPicture: true)
+                case .sentence(let sentence):
+                    let mark = "s\(self.nextMark)"
+                    self.nextMark += 1
+                    self.sentences[mark] = (sentence.start, batch.runs(for: sentence))
+                    return ReadAloudSentence(mark: mark, text: sentence.text)
+                }
             }
             controller.receive(ReadAloudBlock(language: nil, sentences: marked, isParagraph: false))
             if batch.atEnd { controller.endReached() }
         }
+    }
+
+    /// The page of a picture's mark ("p12": page index 12).
+    nonisolated static func picturePage(_ mark: String) -> Int? {
+        mark.hasPrefix("p") ? Int(mark.dropFirst()) : nil
     }
 
     // MARK: - The voice's progress on the page
@@ -162,8 +180,15 @@ final class PDFReadAloud: ReadAloudSource {
 /// Reads a PDF's text a batch of sentences at a time, on its own queue,
 /// from a copy of the document. Its state is touched only on that queue.
 private final class TextReader: @unchecked Sendable {
+    /// What is read, in order: sentences, and pages with no words on
+    /// them (shown a moment each, as on a picture book's pictures).
+    enum Item {
+        case sentence(PDFReadAloudText.Sentence)
+        case picture(Int)
+    }
+
     struct Batch {
-        var sentences: [PDFReadAloudText.Sentence]
+        var items: [Item]
         var allRuns: [PDFReadAloudText.Run]
         var atEnd: Bool
 
@@ -223,25 +248,47 @@ private final class TextReader: @unchecked Sendable {
 
     private func readBatch() -> Batch {
         var sentences: [PDFReadAloudText.Sentence] = []
-        guard !finished, document != nil else { return Batch(sentences: [], allRuns: [], atEnd: true) }
+        var items: [Item] = []
+        guard !finished, document != nil else { return Batch(items: [], allRuns: [], atEnd: true) }
+        // Sentences taken so far, from the page reading starts on.
+        func take(atEnd: Bool) {
+            var taken = text.takeSentences(atEnd: atEnd)
+            if let startOffset { taken = PDFReadAloudText.startingAt(taken, streamOffset: startOffset) } else { taken = [] }
+            sentences += taken
+            items += taken.map { .sentence($0) }
+        }
         while sentences.count < Self.batchSize {
             let atEnd = text.nextPage >= pageCount
             if !atEnd {
                 let index = text.nextPage
                 let around = PDFReadAloudText.edgeWindow(around: index, pageCount: pageCount).map(pageText)
-                text.addPage(pageText(index), edgeLines: PDFReadAloudText.repeatedEdgeLines(around))
+                let edges = PDFReadAloudText.repeatedEdgeLines(around)
+                let words = PDFReadAloudText.pageHasWords(pageText(index), edgeLines: edges)
+                // A page with no words, from where reading starts: what was
+                // read before it is finished first (the page is a break),
+                // then the page is shown a moment. Reading started on one
+                // turns a page at a time to the first words, rather than
+                // sitting on it until the voice reaches them (reported on
+                // an iPhone, 29 Nov 2026).
+                if !words, index >= startPage {
+                    if startOffset == nil { startOffset = text.streamOffset(ofPage: startPage) }
+                    take(atEnd: true)
+                    items.append(.picture(index))
+                }
+                text.addPage(pageText(index), edgeLines: edges)
                 if startOffset == nil, index >= startPage { startOffset = text.streamOffset(ofPage: startPage) }
             }
-            var taken = text.takeSentences(atEnd: text.nextPage >= pageCount)
-            if let startOffset { taken = PDFReadAloudText.startingAt(taken, streamOffset: startOffset) } else { taken = [] }
-            sentences += taken
+            take(atEnd: text.nextPage >= pageCount)
             if atEnd {
                 finished = true
                 break
             }
+            // A run of pictures (a scanned book) is handed over a few at a
+            // time, as sentences are.
+            if items.count >= Self.batchSize { break }
         }
         // Only the runs these sentences are made of go back.
         let from = sentences.first?.start ?? Int.max
-        return Batch(sentences: sentences, allRuns: text.runs.filter { $0.stream + $0.length > from }, atEnd: finished)
+        return Batch(items: items, allRuns: text.runs.filter { $0.stream + $0.length > from }, atEnd: finished)
     }
 }
