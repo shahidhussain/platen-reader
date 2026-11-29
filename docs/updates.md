@@ -68,7 +68,13 @@ updater.
 
 1. Push a version tag (README, "Releasing"). The workflow builds, notarises
    and staples the app and the disk image, signs the image for Sparkle, and
-   attaches `appcast.xml` to the GitHub release.
+   attaches `appcast.xml` to the GitHub release. A full release (no suffix)
+   also carries `Platen-Reader.dmg`, a byte-identical copy of
+   `Platen-Reader-<version>.dmg` (with its own `.sha256`), so the website
+   links to one address that never changes:
+   `https://github.com/shahidhussain/platen-reader/releases/latest/download/Platen-Reader.dmg`
+   (GitHub's "latest" skips pre-releases). The appcast still names the
+   versioned file.
 2. Download that `appcast.xml` and upload it to
    `shahidhussain.com/projects/platen-reader/appcast.xml`, replacing the
    old one. Until it is uploaded, nobody is offered the new version.

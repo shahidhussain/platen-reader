@@ -1,5 +1,9 @@
 # Builds a signed, notarised Platen Reader for a version tag and publishes
-# it on GitHub releases as a disk image (Platen-Reader-<version>.dmg).
+# it on GitHub releases as a disk image (Platen-Reader-<version>.dmg). A full
+# release also carries a byte-identical copy named Platen-Reader.dmg, so the
+# website's download link never changes:
+#   https://github.com/shahidhussain/platen-reader/releases/latest/download/Platen-Reader.dmg
+# (GitHub's "latest" skips pre-releases). The appcast names the versioned file.
 #
 # Start it by pushing a tag such as v1.0.5 (the version shown in the app is
 # taken from the tag). A tag with a suffix, such as v1.0.5-rc1, makes a
@@ -204,6 +208,17 @@ jobs:
           # The appcast, when one was made, goes with it: upload it to the
           # website (docs/updates.md, "Each release").
           FILES=("Platen-Reader-$NAME.dmg" "Platen-Reader-$NAME.dmg.sha256")
+          # A full release: the same disk image again under a name that never
+          # changes, for the website's download link (…/releases/latest/
+          # download/Platen-Reader.dmg; "latest" skips pre-releases, so test
+          # releases do not get one). A copy of the same notarised, stapled
+          # file, checked byte for byte; the appcast keeps the versioned name.
+          if [ -z "$PRE" ]; then
+            cp "Platen-Reader-$NAME.dmg" Platen-Reader.dmg
+            cmp "Platen-Reader-$NAME.dmg" Platen-Reader.dmg
+            shasum -a 256 Platen-Reader.dmg | tee Platen-Reader.dmg.sha256
+            FILES+=(Platen-Reader.dmg Platen-Reader.dmg.sha256)
+          fi
           [ -f appcast.xml ] && FILES+=(appcast.xml)
           gh release create "$TAG" --verify-tag $PRE "${FILES[@]}" \
             --title "Platen Reader $NAME" --generate-notes
