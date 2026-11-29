@@ -40,7 +40,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     /// Behind the pages: their own colours, softened and stretched to fill
     /// whatever room the window leaves around them (Ambient Light, as on
     /// iOS; `AmbientGlow`).
-    private let ambient = NSImageView()
+    private let ambient = PassThroughImageView() // claims no size (see there)
     /// What the glow was last made for (pages and theme), so it is made only
     /// when that changes.
     private var ambientKey: String?

@@ -5,6 +5,15 @@ import WebKit
 /// beneath (click zones, links, selection).
 final class PassThroughImageView: NSImageView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// No size of its own: it fills what the window gives it. An image view
+    /// asks to be the size of its image, and the glow's picture is made at
+    /// the window's size, so a reader window that had once been large could
+    /// never be made smaller again (it was held at 1280 × 1250 points, taller
+    /// than the screen; found 29 Nov 2026).
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
+    }
 }
 
 // MARK: - Ambient light and picture-only pages (as on iOS)
