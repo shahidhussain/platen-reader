@@ -169,11 +169,13 @@ jobs:
           ATTRIBUTES=$("$SIGN" --ed-key-file "$KEY" "$DMG")
           rm "$KEY"
           URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG/$DMG"
-          NOTES="https://github.com/${GITHUB_REPOSITORY}/releases/tag/$TAG"
           DATE=$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")
           MINIMUM=$(xcodebuild -project PlatenReader.xcodeproj -scheme PlatenReader -showBuildSettings 2>/dev/null \
             | awk '/ MACOSX_DEPLOYMENT_TARGET = / { print $3; exit }')
-          # One item, the latest: Sparkle offers it to any older copy.
+          # One item, the latest: Sparkle offers it to any older copy. No
+          # release notes link: Sparkle showed the GitHub release page in a
+          # web view inside its dialog (loading GitHub besides), and the
+          # compact dialog (the versions and the buttons) is enough.
           cat > appcast.xml <<XML
           <?xml version="1.0" encoding="utf-8"?>
           <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
@@ -185,7 +187,6 @@ jobs:
                 <sparkle:version>$GITHUB_RUN_NUMBER</sparkle:version>
                 <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
                 <sparkle:minimumSystemVersion>${MINIMUM:-14.0}</sparkle:minimumSystemVersion>
-                <sparkle:releaseNotesLink>$NOTES</sparkle:releaseNotesLink>
                 <enclosure url="$URL" type="application/octet-stream" $ATTRIBUTES />
               </item>
             </channel>

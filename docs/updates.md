@@ -19,6 +19,10 @@ code. Spec: "Decisions made", Updates.
 - The appcast names the latest version and its disk image on GitHub
   releases. Sparkle downloads it, checks its EdDSA signature against
   `SUPublicEDKey` (Info.plist), and offers to install and restart.
+- It names no release notes, so Sparkle's dialog is the compact one (the
+  versions and the buttons). With a notes link it showed the GitHub release
+  page in a web view inside the dialog, loading GitHub as it did (28 Nov
+  2026).
 - Nothing about the Mac is sent (`SUEnableSystemProfiling` is off). The check
   is the agreed network exception (CLAUDE.md).
 - Version numbers: Sparkle compares `CFBundleVersion`, which the release
