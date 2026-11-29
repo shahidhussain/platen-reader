@@ -108,17 +108,20 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost {
         root.hiddenFromAccessibility = webView
         webView.accessibilityStandIn = bookPage
 
-        let pictureMargin: CGFloat = 16
         NSLayoutConstraint.activate([
             ambient.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             ambient.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             ambient.topAnchor.constraint(equalTo: root.topAnchor),
             ambient.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            // Clear of the title bar at the top (the window's safe area).
-            lonePictureView.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: pictureMargin),
-            lonePictureView.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -pictureMargin),
-            lonePictureView.topAnchor.constraint(equalTo: root.safeAreaLayoutGuide.topAnchor, constant: pictureMargin),
-            lonePictureView.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -pictureMargin),
+            // A picture-only page (a cover) fills the window, as on iOS: no
+            // margin, and under the title bar too, which fades with the
+            // controls (glass over the page while they are up). With a 16-
+            // point margin, and clear of the title bar, a cover came out
+            // some 60 points short of the window's height (29 Nov 2026).
+            lonePictureView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            lonePictureView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            lonePictureView.topAnchor.constraint(equalTo: root.topAnchor),
+            lonePictureView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             webView.topAnchor.constraint(equalTo: root.topAnchor),
