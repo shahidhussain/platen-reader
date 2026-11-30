@@ -1,6 +1,4 @@
-headline: Picture books, the way they were drawn
-subheading: Turn sideways and the pages join into one spread, with the colours glowing to the edge of the screen.
-subheading_en_US: Turn sideways and the pages join into one spread, with the colors glowing to the edge of the screen.
+headline: Picture books the way they were drawn
 show: book
 book: Picture Books/Zoe and Zephy.pdf
 location: page 22            # the playground, drawn across pages 22 and 23

@@ -1,7 +1,8 @@
 {
-  "_about": "The set's colours, from the app icon (Honey: #f4cf7e to #e0a24c, design/icon/make-icons.py). Each scene takes the entry with its number; `background:` in a scene.md overrides the top colour. top and bottom make a soft vertical gradient; ink is the caption colour; frame is the device's edge.",
-  "01": {"top": "#f7dfa6", "bottom": "#eebb63", "ink": "#3b2810", "frame": "#1d1a16"},
-  "02": {"top": "#fbefd3", "bottom": "#f3d9a0", "ink": "#3b2810", "frame": "#1d1a16"},
-  "03": {"top": "#f6e2c8", "bottom": "#e9b98a", "ink": "#3b2810", "frame": "#1d1a16"},
-  "04": {"top": "#5b3d1b", "bottom": "#2e1f0e", "ink": "#fbefd3", "frame": "#1d1a16"}
+  "_about": "The set's colours (30 Nov 2026: neutral, where they were all honey and brown). The screenshots sit on the app's own Sepia page colour (#f5ecd7, ReaderSettings.swift), deepening a little downwards; the cards with only the icon and a heading on a warm charcoal. Each scene takes the entry with its number; `background:` in a scene.md overrides the top colour. top and bottom make a soft vertical gradient; ink is the caption colour; frame is the device's edge.",
+  "01": {"top": "#f5ecd7", "bottom": "#e6dac0", "ink": "#3a2f26", "frame": "#1d1a16"},
+  "02": {"top": "#f5ecd7", "bottom": "#e6dac0", "ink": "#3a2f26", "frame": "#1d1a16"},
+  "03": {"top": "#f5ecd7", "bottom": "#e6dac0", "ink": "#3a2f26", "frame": "#1d1a16"},
+  "04": {"top": "#33312e", "bottom": "#1e1d1b", "ink": "#f5ecd7", "frame": "#1d1a16"},
+  "05": {"top": "#33312e", "bottom": "#1e1d1b", "ink": "#f5ecd7", "frame": "#1d1a16"}
 }

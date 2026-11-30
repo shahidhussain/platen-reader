@@ -116,6 +116,10 @@ def page(scene, device, locale, palette):
     top = scene.get("background") or colours["top"]
     headline = html.escape(field(scene, "headline", device, locale))
     subheading = html.escape(field(scene, "subheading", device, locale))
+    # Headings only since 30 Nov 2026 (the subheadings were hard to read at
+    # App Store size, and their words are in the description): a scene with
+    # no subheading has no line for one, and a shorter header.
+    sub = f"<p>{subheading}</p>" if subheading else ""
     iphone = device == "iphone"
     margin = 90 if iphone else 150
     title_size, body_size = (112, 52) if iphone else (124, 58)
@@ -127,11 +131,11 @@ def page(scene, device, locale, palette):
         size = W * (0.3 if iphone else 0.22)
         body = (f'<main class="closing"><img class="icon" src="{icon}" style="width:{size:.0f}px;'
                 f' height:{size:.0f}px; border-radius:{size * 0.2237:.0f}px">'
-                f'<h1>{headline}</h1><p>{subheading}</p></main>')
+                f'<h1>{headline}</h1>{sub}</main>')
     else:
         if not os.path.exists(raw):
             sys.exit(f"No capture for {scene['id']} on {device}: run capture.py first")
-        header = 700 if iphone else 600
+        header = (700 if iphone else 600) if subheading else (520 if iphone else 440)
         landscape = scene.get("orientation") == "landscape"
         stage_w, stage_h = W - 2 * margin, H - header - margin
         before = raw.replace(".png", "-before.png")
@@ -148,7 +152,7 @@ def page(scene, device, locale, palette):
                    f'<div class="sideways" style="margin-top:-{stage_h * overlap:.0f}px">{sideways}</div></div>')
         else:
             box = device_box(raw, stage_w, stage_h, device, landscape)
-        body = (f'<header style="height:{header}px"><h1>{headline}</h1><p>{subheading}</p></header>'
+        body = (f'<header style="height:{header}px"><h1>{headline}</h1>{sub}</header>'
                 f'<section class="stage">{box}</section>')
 
     return f"""<!DOCTYPE html>
