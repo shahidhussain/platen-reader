@@ -491,6 +491,17 @@ The Mac reads aloud as iOS does, from the same shared code:
   not known): `ReadAloudController.skipParagraph`.
 - `platen.readAloudSentences(n)` lists the first sentences read aloud would
   speak from the chapter on screen, for checks.
+- Chapters with no language (30 Nov 2026). A book whose pages carry no
+  `lang` (a picture book, Lory Dory) gave foliate's sentence splitter no
+  language; `Intl.Segmenter` threw, no sentences came, and reading held on
+  the page with no voice. It now falls back to English (VENDORED.md), and
+  any failure while gathering sentences ends the reading rather than
+  leaving it waiting (`sendSafely`). Fixture `no-language.epub`.
+- Saying why the voice stopped (30 Nov 2026). While reading stays its
+  second on a page with no words (book or PDF), iOS shows "No readable
+  text, moving to the next page" over the page, as it shows "End of book"
+  (`ReaderChrome.showNotice`; a run of such pages keeps the one notice up).
+  The Mac has no such notice yet, so there VoiceOver alone says it.
 
 ## Still to do
 

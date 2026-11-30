@@ -312,6 +312,25 @@ final class ReadAloudPictureTests: XCTestCase {
         XCTAssertEqual(engine.texts, ["Before the plate.", "After the plate."], "then on to the words after it")
     }
 
+    /// The reader is told why the voice has stopped on a page with no
+    /// words, and only then (asked for 30 Nov 2026).
+    func testOnlyAPageWithoutWordsIsAnnounced() async {
+        let engine = FakeEngine()
+        let controller = controller(engine)
+        var notices = 0
+        controller.onPageWithoutWords = { notices += 1 }
+        controller.showPicture = { mark, answer in answer(mark == "plate") }
+        controller.start()
+        controller.receive(ReadAloudBlock(language: "en", sentences: [picture("beside"), words("a", "One."),
+                                                                       picture("plate"), words("b", "Two.")]))
+        await wait(0.05)
+        XCTAssertEqual(notices, 0, "a picture beside words is passed over quietly")
+        engine.startNext()
+        engine.finishCurrent()
+        await wait(0.05)
+        XCTAssertEqual(notices, 1, "the picture page is announced")
+    }
+
     func testAPictureBesideWordsIsPassedStraightOver() async {
         let engine = FakeEngine()
         let controller = controller(engine)

@@ -7,6 +7,13 @@ import SwiftUI
 /// `ReadAloudStarter`; this is the Mac's part: its questions as sheets on
 /// the window, the download's sheet, and Now Playing (`ReadAloudAudio`).
 extension ReaderBaseViewController: ReadAloudHost {
+    /// The Mac has no notice over the page (iOS's "End of book"), so only
+    /// VoiceOver says it; the page with no words is there to see.
+    func readAloudNotice(_ text: String) {
+        NSAccessibility.post(element: view.window ?? view, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
     func readAloudAsk(message: String, buttons: [ReadAloudPromptButton], cancellable: Bool) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Read Aloud")

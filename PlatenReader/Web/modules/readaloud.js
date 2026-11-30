@@ -346,12 +346,25 @@ async function start() {
     // a moment before reading goes on to the words.
     const here = reader.view.lastLocation?.cfi
     if (here && pageHasNoWords()) post('readAloudBlock', { lang: null, sentences: [{ mark: here, picture: true }] })
-    return sendMore(reader.view.lastLocation?.range ?? null)
+    return sendSafely(reader.view.lastLocation?.range ?? null)
 }
 
 async function more() {
     if (!active || !cursor) return
-    return sendMore(null)
+    return sendSafely(null)
+}
+
+// `sendMore`, but a failure ends the reading rather than leaving Swift
+// waiting for sentences that never come (reading held on its page with no
+// voice; a chapter foliate could not split into sentences did that, 30 Nov
+// 2026).
+async function sendSafely(page) {
+    try {
+        await sendMore(page)
+    } catch (e) {
+        post('log', { level: 'error', message: `read aloud: ${e}` })
+        if (active) post('readAloudEnd')
+    }
 }
 
 // Swift is starting to speak the sentence at `cfi`: turn to it, and wait

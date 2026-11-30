@@ -134,6 +134,20 @@ final class ReadAloudStarterTests: XCTestCase {
         withExtendedLifetime(starter) {}
     }
 
+    /// A page with no words that reading moves past is announced over the
+    /// page (iOS's notice), so the reader knows why the voice stopped.
+    func testAPageWithoutWordsIsAnnounced() {
+        let (state, _, host) = make()
+        let starter = ReadAloudStarter(state: state, host: host)
+        state.readAloudPassedPageWithoutWords += 1
+        let waited = expectation(description: "the notice")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { waited.fulfill() }
+        wait(for: [waited], timeout: 2)
+        XCTAssertEqual(host.notices, ["No readable text, moving to the next page"])
+        XCTAssertTrue(host.questions.isEmpty, "a notice, not a question")
+        withExtendedLifetime(starter) {}
+    }
+
     private func make() -> (ReaderState, FakeSource, FakeHost) {
         let state = ReaderState()
         let source = FakeSource()
@@ -168,6 +182,8 @@ private final class FakeHost: ReadAloudHost {
         questions.append((message, buttons, cancellable))
     }
     func readAloudDownloadVoice(done: @escaping (Bool) -> Void) { downloads += 1 }
+    var notices: [String] = []
+    func readAloudNotice(_ text: String) { notices.append(text) }
     var audio: [String] = []
     func readAloudAudioBegin(controls: ReadAloudControls) { audio.append("begin") }
     func readAloudAudioUpdate(chapter: String, playing: Bool) { audio.append(playing ? "playing" : "paused") }

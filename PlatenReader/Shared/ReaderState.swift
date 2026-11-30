@@ -64,6 +64,10 @@ final class ReaderState: ObservableObject {
     /// scanned PDF, pictures only), so the reader is told why it stopped
     /// (`ReadAloudStarter`).
     @Published var readAloudFoundNoText = 0
+    /// Counts the pages with no words that read aloud has stayed on a
+    /// moment before moving on (a picture, a blank page), so the reader is
+    /// told why the voice stopped (`ReadAloudStarter`).
+    @Published var readAloudPassedPageWithoutWords = 0
     @Published var isFixedLayout = false
     /// A PDF (shown by PDFKit) rather than a book: the text controls (font,
     /// size, spacing, line width) do not apply.

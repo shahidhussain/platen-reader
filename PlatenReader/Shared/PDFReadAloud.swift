@@ -72,6 +72,7 @@ final class PDFReadAloud: ReadAloudSource {
         }
         controller.requestNext = { [weak self] in self?.readMore() }
         controller.onNothingToRead = { [weak self] in self?.state.readAloudFoundNoText += 1 }
+        controller.onPageWithoutWords = { [weak self] in self?.state.readAloudPassedPageWithoutWords += 1 }
         controller.mark = { [weak self] mark in self?.sentenceStarted(mark) }
         controller.markWord = { [weak self] mark, start, length in self?.wordStarted(mark, start: start, length: length) }
         // A page with no words (a picture-book page, a cover): shown, and

@@ -132,6 +132,7 @@ final class ReaderChrome {
     // MARK: - Notices
 
     private var notice: UIView?
+    private var noticeText: String?
     private var noticeTimer: Timer?
 
     /// A short message in the middle of the page that fades away, such as
@@ -139,6 +140,13 @@ final class ReaderChrome {
     func showNotice(_ text: String) {
         guard let owner, let root = owner.view else { return }
         noticeTimer?.invalidate()
+        // The same notice again while it shows (read aloud passing a run of
+        // picture pages, a second a page): it stays up, rather than fading
+        // out and in each time.
+        if let shown = notice, noticeText == text, shown.superview != nil, shown.alpha > 0 {
+            scheduleNoticeEnd(shown)
+            return
+        }
         notice?.removeFromSuperview()
         let host = UIHostingController(rootView: NoticeView(text: text))
         host.view.backgroundColor = .clear
@@ -152,14 +160,22 @@ final class ReaderChrome {
             host.view.centerYAnchor.constraint(equalTo: root.centerYAnchor),
         ])
         notice = host.view
-        let fade = UIAccessibility.isReduceMotionEnabled ? 0 : 0.2
+        noticeText = text
         host.view.alpha = 0
-        UIView.animate(withDuration: fade) { host.view.alpha = 1 }
+        UIView.animate(withDuration: noticeFade) { host.view.alpha = 1 }
         UIAccessibility.post(notification: .announcement, argument: text)
+        scheduleNoticeEnd(host.view)
+    }
+
+    private var noticeFade: TimeInterval { UIAccessibility.isReduceMotionEnabled ? 0 : 0.2 }
+
+    /// The notice fades away 1.5 s from now.
+    private func scheduleNoticeEnd(_ shown: UIView) {
         noticeTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
-            UIView.animate(withDuration: fade, animations: { host.view.alpha = 0 }) { _ in
-                host.view.removeFromSuperview()
-                if self?.notice === host.view { self?.notice = nil }
+            guard let self else { return }
+            UIView.animate(withDuration: self.noticeFade, animations: { shown.alpha = 0 }) { _ in
+                shown.removeFromSuperview()
+                if self.notice === shown { self.notice = nil; self.noticeText = nil }
             }
         }
     }

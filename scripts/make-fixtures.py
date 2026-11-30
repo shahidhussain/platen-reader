@@ -46,9 +46,11 @@ def paragraph(rng, sentences=6):
 
 
 def xhtml(title, body, lang="en", extra_head="", dir_attr=""):
+    # lang=None: no language on the page at all (some books, Lory Dory's).
+    lang_attrs = f' xml:lang="{lang}" lang="{lang}"' if lang else ""
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="{lang}" lang="{lang}"{dir_attr}>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"{lang_attrs}{dir_attr}>
 <head><title>{title}</title><link rel="stylesheet" href="style.css" type="text/css"/>{extra_head}</head>
 <body>{body}</body>
 </html>"""
@@ -787,6 +789,18 @@ def main():
                        [("ch1.xhtml", indented)],
                        manifest_extra=['<item id="pic" href="images/scene.png" media-type="image/png"/>'],
                        extra_files=[("OEBPS/images/scene.png", png(800, 600, (200, 120, 60)))]))
+
+    # Read aloud in chapters that give no language anywhere (no lang on
+    # <html>; a picture book, 30 Nov 2026): foliate's sentence splitter was
+    # handed no language, threw, and reading held on the picture page
+    # with no voice. A picture page, then words.
+    unlabelled = xhtml("Picture", '<div><img src="images/scene.png" alt="A scene"/></div>'
+                       '<p style="break-before: column">The monkeys jumped on the bed. Then they all fell off.</p>',
+                       lang=None)
+    made.append(simple("no-language.epub", "No Language Given",
+                       [("ch1.xhtml", unlabelled)],
+                       manifest_extra=['<item id="pic" href="images/scene.png" media-type="image/png"/>'],
+                       extra_files=[("OEBPS/images/scene.png", png(800, 600, (90, 150, 70)))]))
 
     # Read aloud: a book in French (dc:language fr) is read with Apple's
     # French voice, never offered the English natural voice.
