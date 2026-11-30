@@ -6,7 +6,7 @@ The App Store crops it to 21:9 for the header and to 3:2 in search results,
 so everything that matters sits in the area both crops keep (the middle
 4425 × 2247), with a margin; the edges are background only.
 
-What it shows: on dark brown, the app icon, "Platen Reader" and one phrase,
+What it shows: on warm charcoal, the app icon, "Platen Reader" and one phrase,
 beside an iPad reading Zoe and Zephy (page 15, light, ambient light on, the
 controls showing). That page is captured from the app first:
 
@@ -33,7 +33,7 @@ SIZE = (5244, 2950)
 # Laid out at half size in CSS pixels; WebKit draws at 2× on a Retina Mac.
 CSS = (SIZE[0] // 2, SIZE[1] // 2)
 
-PHRASE = "Read your books,<br>or have them read to you."
+PHRASE = "Listen to your books like an audiobook.<br>No tracking, always free."
 
 def crops():
     """The 21:9 and 3:2 crops of the full picture, centred, in its pixels."""
@@ -64,8 +64,8 @@ html, body {{ margin: 0; width: {w}px; height: {h}px; overflow: hidden; }}
 body {{
   /* Dark brown, as on the closing screenshot (palette.json 04), so the
      Honey icon stands out; a warm glow behind the iPad. */
-  background: radial-gradient(ellipse 45% 70% at 68% 50%, #7a5326 0%, #4a3115 45%, #2a1c0c 100%);
-  font-family: 'IBM Plex Sans', -apple-system, sans-serif; color: #fbefd3;
+  background: radial-gradient(ellipse 45% 70% at 68% 50%, #4a4743 0%, #2e2c29 45%, #1b1a18 100%);
+  font-family: 'IBM Plex Sans', -apple-system, sans-serif; color: #f5ecd7;
 }}
 .stage {{ position: absolute; left: {left + margin}px; top: {top + margin}px;
   width: {right - left - 2 * margin}px; height: {bottom - top - 2 * margin}px;
@@ -74,7 +74,7 @@ body {{
 .icon {{ width: 240px; height: 240px; border-radius: 54px;
   box-shadow: 0 14px 44px rgba(0, 0, 0, 0.5); margin-bottom: 60px; }}
 h1 {{ font-weight: 600; font-size: 168px; line-height: 1; letter-spacing: -3px; margin: 0 0 40px; }}
-p {{ font-weight: 400; font-size: 76px; line-height: 1.18; margin: 0; color: #f4cf7e; }}
+p {{ font-weight: 400; font-size: 64px; line-height: 1.18; margin: 0; color: #e0c48f; }}
 .device {{ padding: {bezel:.1f}px; background: #1d1a16; border-radius: {bezel * 2.2:.1f}px;
   box-shadow: 0 0 0 3px #3a332b, 0 40px 100px rgba(0, 0, 0, 0.55); flex: none; }}
 .device img {{ display: block; width: {screen_w:.1f}px; height: {screen_h:.1f}px; border-radius: {bezel * 1.2:.1f}px; }}

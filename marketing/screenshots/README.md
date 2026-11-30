@@ -21,7 +21,7 @@ Each folder in `scenes/` is one screenshot, in order. Its `scene.md` has one `ke
 
 | Key | Meaning |
 |---|---|
-| `headline`, `subheading` | The caption (en-GB). `subheading_ipad`, `headline_en_US`, `subheading_en_US` (and `…_ipad_en_US`) override it for a device or the US storefront |
+| `headline`, `subheading` | The caption (en-GB). `subheading_ipad`, `headline_en_US`, `subheading_en_US` (and `…_ipad_en_US`) override it for a device or the US storefront. The set uses headings only (30 Nov 2026): leave `subheading` out and the header is shorter, giving the screenshot more room |
 | `show` | `home`, `book` or `none` (a card with the icon and caption only) |
 | `favourites` | (`home`) books marked as favourites, the first shown first, separated by `\|` |
 | `book` | (`book`) the book, as `<folder>/<file>` from `library.json` |
@@ -48,4 +48,4 @@ The screenshots are seen worldwide, so a book shown open must be public domain e
 
 ## Header and search results picture
 
-`python3 make-header.py` (after `build.sh`) makes the product page header for iOS and iPadOS 27: `build/header/header.png`, 5244 × 2950, flat RGB. It shows the icon, "Platen Reader" and a phrase on dark brown, beside an iPad reading Zoe and Zephy (captured first with `capture.py --device ipad --scenes header-scenes`), with everything in the area both App Store crops keep (21:9 header, 3:2 search). `preview-21x9.png` and `preview-3x2.png` show each crop with that area outlined in red.
+`python3 make-header.py` (after `build.sh`) makes the product page header for iOS and iPadOS 27: `build/header/header.png`, 5244 × 2950, flat RGB. It shows the icon, "Platen Reader" and a phrase ("Listen to your books like an audiobook. No tracking, always free.") on warm charcoal, beside an iPad reading Zoe and Zephy (captured first with `capture.py --device ipad --scenes header-scenes`), with everything in the area both App Store crops keep (21:9 header, 3:2 search). `preview-21x9.png` and `preview-3x2.png` show each crop with that area outlined in red.
