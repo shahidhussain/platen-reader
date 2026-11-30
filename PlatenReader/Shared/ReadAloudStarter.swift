@@ -27,6 +27,9 @@ protocol ReadAloudHost: AnyObject {
     /// What reads aloud here (the book's session, the PDF's reader), once
     /// it is ready.
     var readAloudSource: ReadAloudSource? { get }
+    /// A short message over the page that goes by itself (iOS: as "End of
+    /// book" is shown). Nothing on the Mac yet.
+    func readAloudNotice(_ text: String)
     /// Asks a question titled "Read Aloud": the buttons, then Cancel if
     /// `cancellable` (else a lone button acts as OK).
     func readAloudAsk(message: String, buttons: [ReadAloudPromptButton], cancellable: Bool)
@@ -66,6 +69,8 @@ final class ReadAloudStarter {
 
     /// Watches for reading that found no text, to say so.
     private var noTextWatch: AnyCancellable?
+    /// Watches for pages with no words that reading moves past.
+    private var pageWithoutWordsWatch: AnyCancellable?
 
     init(state: ReaderState, host: ReadAloudHost) {
         self.state = state
@@ -74,6 +79,12 @@ final class ReadAloudStarter {
             .dropFirst()
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.sayThereIsNoText() }
+        pageWithoutWordsWatch = state.$readAloudPassedPageWithoutWords
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.host?.readAloudNotice(String(localized: "No readable text, moving to the next page"))
+            }
     }
 
     /// Reading stopped at once because there is no text from here on (a

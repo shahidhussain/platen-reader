@@ -245,6 +245,10 @@ final class ReadAloudController {
     /// with no voice until the reader turns it by hand (asked for 27 Nov
     /// 2026). Unset: pictures are passed over.
     var showPicture: ((String, @escaping (Bool) -> Void) -> Void)?
+    /// Reading is staying a moment on a page with no words before going on
+    /// (`showPicture` answered yes): the reader is told why the voice has
+    /// stopped (asked for 30 Nov 2026).
+    var onPageWithoutWords: (() -> Void)?
 
     /// How long a page with only a picture on it stays before reading goes
     /// on.
@@ -371,6 +375,7 @@ final class ReadAloudController {
         guard generation == pictureGeneration, atPicture, !answeredPicture.contains(generation) else { return }
         answeredPicture.insert(generation)
         guard linger else { return leavePicture(id) }
+        onPageWithoutWords?()
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(self?.lingerTime ?? 2))
             guard let self, generation == self.pictureGeneration else { return }

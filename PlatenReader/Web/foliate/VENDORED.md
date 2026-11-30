@@ -65,6 +65,13 @@ If you patch a file, list it here with the reason, so updates can re-apply it.
   the next, since the segmenter breaks after each and read aloud paused
   there.
 
+- `tts.js`, `makeSegmenter` (30 Nov 2026): a chapter with no language
+  anywhere gives `getLang` null, and `new Intl.Segmenter(null)` throws (only
+  undefined takes the default); a malformed tag throws too. Read aloud then
+  never got its sentences and held on the page with no voice (a picture
+  book whose pages have no `lang`). Both fall back to English. Checked by
+  the corpus fixture `no-language.epub`. Marked `// Platen:`.
+
 ## How to update
 
 1. `git clone https://github.com/johnfactotum/foliate-js && cd foliate-js && git checkout <commit>`

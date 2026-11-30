@@ -47,8 +47,18 @@ const joinAbbreviations = segments => {
     return joined
 }
 
+// Platen: a chapter with no language anywhere (no `lang` on its <html>)
+// gives `lang` null, which Intl.Segmenter refuses with a TypeError (only
+// undefined takes the default), and a malformed tag ("en_US") throws a
+// RangeError. Either way read aloud stopped dead on that chapter, holding
+// its page (a picture book, 30 Nov 2026). Both fall back to English.
+const makeSegmenter = (lang, granularity) => {
+    try { return new Intl.Segmenter(lang ?? 'en', { granularity }) }
+    catch { return new Intl.Segmenter('en', { granularity }) }
+}
+
 const getSegmenter = (lang = 'en', granularity = 'word') => {
-    const segmenter = new Intl.Segmenter(lang, { granularity })
+    const segmenter = makeSegmenter(lang, granularity)
     const granularityIsWord = granularity === 'word'
     return function* (strs, makeRange) {
         // Platen: line breaks in the source are spaces to a reader, but

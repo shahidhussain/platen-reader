@@ -494,6 +494,7 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
         }
         controller.requestNext = { [weak self] in self?.call("readAloudMore") }
         controller.onNothingToRead = { [weak self] in self?.state.readAloudFoundNoText += 1 }
+        controller.onPageWithoutWords = { [weak self] in self?.state.readAloudPassedPageWithoutWords += 1 }
         controller.mark = { [weak self] name in self?.call("readAloudMark", name) }
         controller.markWord = { [weak self] name, start, length in self?.call("readAloudWord", name, start, length) }
         controller.showPicture = { [weak self] name, answer in self?.readAloudShowPicture(name, answer: answer) }

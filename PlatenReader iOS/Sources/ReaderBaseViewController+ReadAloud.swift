@@ -10,6 +10,9 @@ extension ReaderBaseViewController: ReadAloudHost {
     func pageMovedByHand() { readAloudStarter.pageMovedByHand() }
     func downloadNaturalVoice() { readAloudStarter.downloadNaturalVoice() }
 
+    /// Shown over the page as "End of book" is, and read by VoiceOver.
+    func readAloudNotice(_ text: String) { chrome.showNotice(text) }
+
     func readAloudAsk(message: String, buttons: [ReadAloudPromptButton], cancellable: Bool) {
         let alert = UIAlertController(title: String(localized: "Read Aloud"), message: message, preferredStyle: .alert)
         for button in buttons {

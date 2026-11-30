@@ -83,3 +83,6 @@ check mixed-language.epub     "platen.readAloudPreview()"             "book:en b
 # one sentence per line of the source; titles and initials ("Mr.", "J.") do
 # not end a sentence.
 check hard-wrapped.epub       "platen.readAloudSentences(5)"          "sentences: The Train | There was the sound of an inter-train door opening, and then footsteps and an odd slithering sound coming down the hallway of the train. | She looked up from her book. | Nobody came in. | Mr. Potter and Prof. J. K. Rowling sat by St. Mungo."
+# A chapter with no language anywhere is still split into sentences (it
+# threw, and read aloud held on the picture page with no voice, 30 Nov 2026).
+check no-language.epub        "platen.readAloudSentences(2)"          "sentences: The monkeys jumped on the bed. | Then they all fell off."
