@@ -17,6 +17,10 @@ struct ReaderSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var composingFeedback = false
+    /// Send Feedback asks first whether to attach the diagnostics file.
+    @State private var askingAboutDiagnostics = false
+    /// The diagnostics file to attach to the feedback, if the reader agreed.
+    @State private var feedbackAttachment: URL?
     @State private var confirmClear = false
 
     var body: some View {
@@ -49,11 +53,14 @@ struct ReaderSettingsView: View {
                     Text("Platen keeps only where you are in each book and your bookmarks, on this device.")
                 }
                 Section {
-                    // An email to support (ProblemMail): the composer as a
-                    // sheet, or with no mail account, a mailto: link.
+                    // An email to support: the composer as a sheet, after
+                    // asking whether to attach the diagnostics file (asked
+                    // for 1 Dec 2026: reports came without it). With no mail
+                    // account, a mailto: link, which cannot carry a file
+                    // (Share Diagnostics, below, sends it separately).
                     Button("Send Feedback…") {
                         if MFMailComposeViewController.canSendMail() {
-                            composingFeedback = true
+                            askingAboutDiagnostics = true
                         } else if let url = ProblemReport.mailtoURL(subject: ProblemReport.feedbackSubject, body: "") {
                             openURL(url)
                         }
@@ -116,16 +123,35 @@ struct ReaderSettingsView: View {
             } message: {
                 Text("This cannot be undone.")
             }
+            .alert("Include Diagnostics?", isPresented: $askingAboutDiagnostics) {
+                Button("Include Diagnostics") { composeFeedback(withDiagnostics: true) }
+                Button("Don’t Include") { composeFeedback(withDiagnostics: false) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(ProblemReport.feedbackDiagnosticsQuestion)
+            }
             .sheet(isPresented: $composingFeedback) {
-                FeedbackMailView().ignoresSafeArea()
+                FeedbackMailView(attachment: feedbackAttachment).ignoresSafeArea()
             }
         }
     }
 }
 
+extension ReaderSettingsView {
+    /// The feedback email, with a fresh copy of the diagnostics file if the
+    /// reader agreed to attach it.
+    private func composeFeedback(withDiagnostics: Bool) {
+        feedbackAttachment = withDiagnostics ? try? DiagnosticLog.shared.export() : nil
+        composingFeedback = true
+    }
+}
+
 /// The mail composer for Send Feedback, addressed to support with the
-/// version and system in the subject.
+/// version and system in the subject, and the diagnostics file attached if
+/// the reader said to include it. The reader sees it all, and can remove the
+/// file, before sending from their own mail account.
 private struct FeedbackMailView: UIViewControllerRepresentable {
+    let attachment: URL?
     @Environment(\.dismiss) private var dismiss
 
     func makeUIViewController(context: Context) -> MFMailComposeViewController {
@@ -133,6 +159,10 @@ private struct FeedbackMailView: UIViewControllerRepresentable {
         mail.mailComposeDelegate = context.coordinator
         mail.setToRecipients([AppLinks.supportEmail])
         mail.setSubject(ProblemReport.feedbackSubject)
+        if let attachment, let data = try? Data(contentsOf: attachment) {
+            mail.setMessageBody(ProblemReport.feedbackBodyWithDiagnostics, isHTML: false)
+            mail.addAttachmentData(data, mimeType: "text/plain", fileName: attachment.lastPathComponent)
+        }
         return mail
     }
 

@@ -32,6 +32,22 @@ enum ProblemReport {
         tag(code: nil) + " " + String(localized: "Feedback")
     }
 
+    /// Asked before Send Feedback (iOS) attaches the diagnostics file.
+    static var feedbackDiagnosticsQuestion: String {
+        String(localized: "Platen can attach a diagnostics file to your email to help find the cause of a problem. It’s a record of how the app has been running on this device: the app’s version, the kind of device, how long books took to open and any errors. It holds no book titles, file names or searches. You’ll see the email, and can remove the file, before you send it.")
+    }
+
+    /// The opening of a feedback email that has the diagnostics attached,
+    /// for the reader to write above.
+    static var feedbackBodyWithDiagnostics: String {
+        String(localized: """
+
+
+
+        The attached file says how Platen has been running on this device. It holds no book titles, file names or searches.
+        """)
+    }
+
     /// The opening of a book report's body, for the reader to add to.
     static var bookBody: String {
         String(localized: """

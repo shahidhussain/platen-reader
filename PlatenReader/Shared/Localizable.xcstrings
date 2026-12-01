@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en-GB",
   "strings" : {
+    "\n\n\nThe attached file says how Platen has been running on this device. It holds no book titles, file names or searches." : {
+
+    },
     "%@ (%@, Enhanced)" : {
 
     },
@@ -323,6 +326,9 @@
     "Done" : {
 
     },
+    "Don’t Include" : {
+
+    },
     "Download (about %@)" : {
 
     },
@@ -465,6 +471,12 @@
 
     },
     "In the Natural Voice Download" : {
+
+    },
+    "Include Diagnostics" : {
+
+    },
+    "Include Diagnostics?" : {
 
     },
     "Invert Colours" : {
@@ -703,6 +715,9 @@
 
     },
     "Plain text is left out, since most text files are not books. Use its own button to open all text files in Platen." : {
+
+    },
+    "Platen can attach a diagnostics file to your email to help find the cause of a problem. It’s a record of how the app has been running on this device: the app’s version, the kind of device, how long books took to open and any errors. It holds no book titles, file names or searches. You’ll see the email, and can remove the file, before you send it." : {
 
     },
     "Platen does not open password-protected PDFs. Open it in another app." : {
