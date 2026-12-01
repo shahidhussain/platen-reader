@@ -86,3 +86,9 @@ check hard-wrapped.epub       "platen.readAloudSentences(5)"          "sentences
 # A chapter with no language anywhere is still split into sentences (it
 # threw, and read aloud held on the picture page with no voice, 30 Nov 2026).
 check no-language.epub        "platen.readAloudSentences(2)"          "sentences: The monkeys jumped on the bed. | Then they all fell off."
+# Read aloud asked for more sentences several times at once (Swift asks as
+# soon as a batch's first sentences arrive; a skip asks too): each sentence
+# comes once, across chapter ends. Overlapping requests each opened the next
+# chapter afresh and reading went back to its start, over and over (a car,
+# phone locked, 29 Nov 2026). The second step only waits.
+check novel.epub              "platen.readAloudBatchProbe(8);String(platen.view.book.sections.length);platen.readAloudBatchProbeResult()" "sentences, 0 repeated"
