@@ -456,11 +456,29 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
         guard pinch.state == .ended || pinch.state == .changed, let fit = fitScale, fit > 0 else { return }
         readerZoom = max(1, pdfView.scaleFactor / fit)
         if pinch.state == .ended {
-            updatePDFScrolling()
-            ambientAfterZoom() // the glow follows, once the zoom settles
+            zoomSettled()
         } else {
             ambientZoomWait?.cancel() // not while the fingers are still moving
         }
+    }
+
+    /// A pinch closer to the fit than this (a share of it) counts as "zoomed
+    /// back out". Pinching out by hand rarely lands exactly on the fit: it
+    /// stopped a little above it, which looked fitted but was kept as the
+    /// reader's zoom, so the next page came up zoomed in (reader's report,
+    /// 30 Nov 2026). A zoom chosen to read a block of text is larger.
+    nonisolated static let zoomKeptFrom: CGFloat = 1.15
+
+    /// A pinch ended: a zoom near the fit goes back to the fit (and is not
+    /// carried to the next page); a larger one is kept for the pages that
+    /// follow.
+    private func zoomSettled() {
+        if readerZoom < Self.zoomKeptFrom {
+            zoomToFit()
+        } else {
+            updatePDFScrolling()
+        }
+        ambientAfterZoom() // the glow follows, once the zoom settles
     }
 
     /// PDFKit's own scroll views, inside the PDF view (new ones after each
@@ -537,7 +555,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
             pdfView.scaleFactor = fit * factor // as a pinch would
             readerZoom = CGFloat(factor)
             reportPage()
-            ambientAfterZoom()
+            zoomSettled() // as the pinch ending would
         } else if step == "@fit" {
             zoomToFit()
         } else if step == "@readAloudPreview:" {
