@@ -10,6 +10,8 @@ extension ReaderBaseViewController: ReadAloudHost {
     func pageMovedByHand() { readAloudStarter.pageMovedByHand() }
     func downloadNaturalVoice() { readAloudStarter.downloadNaturalVoice() }
 
+    func readAloudAudioWillResume() { ReadAloudAudio.shared.makeSessionActive() }
+
     /// Shown over the page as "End of book" is, and read by VoiceOver.
     func readAloudNotice(_ text: String) { chrome.showNotice(text) }
 

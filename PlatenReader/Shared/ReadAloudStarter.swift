@@ -36,6 +36,13 @@ protocol ReadAloudHost: AnyObject {
     /// Downloads the natural voice with a progress sheet; `done` is told
     /// whether it is now installed.
     func readAloudDownloadVoice(done: @escaping (Bool) -> Void)
+    /// Reading is about to go on after a pause (the speaker, or play on the
+    /// lock screen, CarPlay or headphones): the audio is made ready first.
+    /// On iOS the system may have taken the audio session while reading was
+    /// paused and the app asleep; a voice told to play before the session is
+    /// active again stays silent, though reading shows as playing (heard in
+    /// a car with CarPlay, 30 Nov 2026).
+    func readAloudAudioWillResume()
     /// Reading began: Now Playing shows the book, and the media controls
     /// work it.
     func readAloudAudioBegin(controls: ReadAloudControls)
@@ -103,9 +110,15 @@ final class ReadAloudStarter {
         guard let source else { return }
         switch state.readAloud {
         case .starting, .playing: source.pauseReadAloud()
-        case .paused: source.resumeReadAloud()
+        case .paused: resume()
         case .off: begin()
         }
+    }
+
+    /// Goes on after a pause: the audio first, then the reading.
+    private func resume() {
+        host?.readAloudAudioWillResume()
+        source?.resumeReadAloud()
     }
 
     func stop() { source?.stopReadAloud() }
@@ -166,7 +179,7 @@ final class ReadAloudStarter {
     private func startReading(with engine: SpeechEngine?) {
         guard let engine, let source, let host else { return }
         host.readAloudAudioBegin(controls: ReadAloudControls(
-            play: { [weak self] in self?.source?.resumeReadAloud() },
+            play: { [weak self] in self?.resume() },
             pause: { [weak self] in self?.source?.pauseReadAloud() },
             skip: { [weak self] delta in self?.source?.skipReadAloud(by: delta) },
             stop: { [weak self] in self?.source?.stopReadAloud() }))

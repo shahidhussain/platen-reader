@@ -7,6 +7,9 @@ import SwiftUI
 /// `ReadAloudStarter`; this is the Mac's part: its questions as sheets on
 /// the window, the download's sheet, and Now Playing (`ReadAloudAudio`).
 extension ReaderBaseViewController: ReadAloudHost {
+    /// Nothing to do on the Mac: it has no audio session to lose.
+    func readAloudAudioWillResume() {}
+
     /// The Mac has no notice over the page (iOS's "End of book"), so only
     /// VoiceOver says it; the page with no words is there to see.
     func readAloudNotice(_ text: String) {
