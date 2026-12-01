@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The App Store app preview (the video shown before the screenshots):
 Home, a tap on a folder, a tap on a book, a tap that shows the controls, a
-tap on the speaker, and a few seconds of read aloud.
+tap on the speaker, and a few seconds of read aloud, heard in the natural
+voice.
 
 Three stages:
 
@@ -10,24 +11,30 @@ Three stages:
       erased and booted with a clean status bar, the sample library copied in
       and Home set up as on the "No library to maintain" screenshot; then the
       app started on Home, with read aloud's natural voice already chosen
-      (so the speaker reads at once, with no question first). Leaves it
-      running.
+      (so the speaker reads at once, with no question first), muted, and
+      saving what it says to a file in the app's tmp folder (the
+      Simulator's screen recording has no sound). Leaves it running.
 
   record-preview.py record
       Records the simulator's screen to build/preview/raw.mov until Return is
       pressed. Do the taps meanwhile, in the Simulator or with Claude's
-      simulator tool, and write down when each one was (seconds from the
-      start of the recording) and where (in points) in build/preview/taps.json:
-        {"taps": [{"t": 3.2, "x": 220, "y": 410}, …],
-         "keep": [[0.0, 4.0], [5.1, 9.0], …]}
+      simulator tool. Then write build/preview/plan.json, all in seconds:
+        {"keep": [[0.3, 4.9], [7.6, 10.7], …],
+         "voice": [{"from": 0.35, "to": 1.5, "at": 13.3}, …]}
       "keep" lists the stretches of the recording to use, in order (the
-      waits between taps cut short); tap times are in the recording's time.
+      waits between taps cut short). "voice" lists the pieces of the saved
+      voice to use: from and to in the voice file, and "at" the moment in
+      the recording it belongs to (when the first word of the piece is
+      underlined). The Simulator makes speech far more slowly than a phone,
+      so it can fall silent for seconds between sentences: cut those waits
+      from both, a piece of voice per sentence or run of sentences.
 
   record-preview.py edit
       Makes build/preview/preview.mp4 from them: the kept stretches joined,
-      a soft circle where each tap was (the Simulator's recording shows no
-      finger), scaled to 886 × 1920 (Apple's size for the large iPhones),
-      30 fps H.264 with a silent stereo AAC track, 15 to 30 seconds.
+      scaled to 886 × 1920 (Apple's size for the large iPhones), 30 fps
+      H.264, with the pieces of saved voice laid where they belong, as a
+      stereo AAC track, 15 to 30 seconds. No marks where
+      the taps were: a viewer would not know what they meant.
 
 App Store Connect: App Previews and Screenshots › iPhone 6.9" Display; an
 app preview always comes before the screenshots.
@@ -53,6 +60,11 @@ capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 
 
+def scene_book():
+    """The book the video reads: the "Listen" screenshot's."""
+    return capture.read_scene(os.path.join(HERE, "scenes", "01-voice"))["book"]
+
+
 def prepare(library):
     udid = capture.simulator("iphone")
     capture.fresh_boot(udid)
@@ -67,11 +79,20 @@ def prepare(library):
     favourites = [os.path.join(documents, p.strip()) for p in scene.get("favourites", "").split("|") if p.strip()]
     capture.launch(udid, container, {"PLATEN_ADD_FAVOURITES": "|".join(favourites)})
     time.sleep(10)
+    # Jane Eyre a third of the way in (as on the "Listen" screenshot), so it
+    # opens on a page of text rather than its cover; then closed, to Home.
+    capture.launch(udid, container, {"PLATEN_OPEN_PATH": os.path.join(documents, scene_book())},
+                   ["platen.view.goToFraction(0.3)", "@wait", "@wait", "@close"])
+    time.sleep(25)
     # On Home, with the controls hiding themselves as usual, and the natural
     # voice chosen (the one-time note about voices taken as read).
+    voice = os.path.join(container, "tmp", "voice.caf")
+    if os.path.exists(voice):
+        os.remove(voice)
     capture.launch(udid, container, {
-        "PLATEN_KEEP_CONTROLS": "",
         "PLATEN_TEST_SETTINGS": "readAloudChoice=kokoro,readAloudVoiceNoteShown.en=1",
+        "PLATEN_MUTE_READ_ALOUD": "1",
+        "PLATEN_SAVE_READ_ALOUD": voice,
     })
     time.sleep(8)
     capture.clean_status_bar(udid)
@@ -91,43 +112,19 @@ def record():
 
 def edit():
     raw = os.path.join(OUT, "raw.mov")
-    with open(os.path.join(OUT, "taps.json"), encoding="utf-8") as f:
+    with open(os.path.join(OUT, "plan.json"), encoding="utf-8") as f:
         plan = json.load(f)
-    width = int(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                                         "-show_entries", "stream=width", "-of", "csv=p=0", raw]).strip())
-    scale = width / POINTS_WIDE  # pixels per point in the recording
-    # The tap circle: a grey dot with a white edge (as iOS's own touch
-    # indicator), seen on white pages and dark covers alike; drawn once.
-    ring = os.path.join(OUT, "ring.png")
-    ring_size = int(56 * scale)
-    subprocess.run(["swift", "-e", f"""
-import AppKit
-let s = CGFloat({ring_size})
-let image = NSImage(size: NSSize(width: s, height: s), flipped: false) {{ rect in
-    NSColor(white: 0.45, alpha: 0.5).setFill()
-    NSBezierPath(ovalIn: rect.insetBy(dx: s * 0.08, dy: s * 0.08)).fill()
-    NSColor(white: 1, alpha: 0.85).setStroke()
-    let ring = NSBezierPath(ovalIn: rect.insetBy(dx: s * 0.08, dy: s * 0.08)); ring.lineWidth = s * 0.04; ring.stroke()
-    return true
-}}
-let rep = NSBitmapImageRep(data: image.tiffRepresentation!)!
-try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "{ring}"))
-"""], check=True)
+    udid = capture.simulator("iphone")
+    container = subprocess.check_output(["xcrun", "simctl", "get_app_container", udid,
+                                         capture.BUNDLE, "data"], text=True).strip()
+    voice = os.path.join(container, "tmp", "voice.caf")
+    if not os.path.exists(voice):
+        sys.exit(f"{voice} is missing: run prepare, then read aloud while recording")
 
-    # Circles over the raw recording, then the kept stretches joined.
-    # A constant frame rate first: the Simulator records only when the
-    # screen changes, so a still screen is one frame, and a circle drawn on
-    # it would stay for as long as the screen did.
-    chain = [f"[0:v]fps={FPS}[cfr0]"]
-    last = "[cfr0]"
-    for i, tap in enumerate(plan["taps"]):
-        x = tap["x"] * scale - ring_size / 2
-        y = tap["y"] * scale - ring_size / 2
-        start, end = tap["t"] - 0.05, tap["t"] + 0.35
-        chain.append(f"{last}[1:v]overlay=x={x:.0f}:y={y:.0f}:enable='between(t,{start:.2f},{end:.2f})'[t{i}]")
-        last = f"[t{i}]"
+    # The kept stretches joined. A constant frame rate first: the Simulator
+    # records only when the screen changes, so a still screen is one frame.
     keep = plan["keep"]
-    chain.append(f"{last}split={len(keep)}" + "".join(f"[s{i}]" for i in range(len(keep))))
+    chain = [f"[0:v]fps={FPS},split={len(keep)}" + "".join(f"[s{i}]" for i in range(len(keep)))]
     for i, (a, b) in enumerate(keep):
         chain.append(f"[s{i}]trim=start={a}:end={b},setpts=PTS-STARTPTS[k{i}]")
     chain.append("".join(f"[k{i}]" for i in range(len(keep))) + f"concat=n={len(keep)}:v=1:a=0[joined]")
@@ -137,14 +134,35 @@ try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWith
     total = sum(b - a for a, b in keep)
     if not 15 <= total <= 30:
         sys.exit(f"The kept stretches last {total:.1f} s; an app preview must last 15 to 30 s")
+
+    # The voice: each piece moved to where its moment in the recording
+    # falls in the joined video, mixed, at a steady loudness, faded out at
+    # the end, as stereo at 48 kHz.
+    def joined_time(t):
+        before = 0.0
+        for a, b in keep:
+            if a <= t < b:
+                return before + t - a
+            before += b - a
+        sys.exit(f"{t} s is not in a kept stretch")
+    pieces = plan["voice"]
+    chain.append(f"[1:a]asplit={len(pieces)}" + "".join(f"[v{i}]" for i in range(len(pieces))))
+    for i, piece in enumerate(pieces):
+        delay = int(joined_time(piece["at"]) * 1000)
+        chain.append(f"[v{i}]atrim={piece['from']}:{piece['to']},asetpts=PTS-STARTPTS,"
+                     f"adelay={delay}[p{i}]")
+    chain.append("".join(f"[p{i}]" for i in range(len(pieces))) +
+                 f"amix=inputs={len(pieces)}:normalize=0,loudnorm=I=-16:TP=-1.5,aresample=48000,"
+                 f"pan=stereo|c0=c0|c1=c0,apad,atrim=0:{total:.3f},"
+                 f"afade=t=out:st={total - 0.6:.3f}:d=0.6[a]")
+
     out = os.path.join(OUT, "preview.mp4")
     subprocess.run([
-        "ffmpeg", "-y", "-v", "error", "-i", raw, "-i", ring,
-        "-f", "lavfi", "-t", f"{total:.3f}", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
-        "-filter_complex", ";".join(chain), "-map", "[v]", "-map", "2:a",
+        "ffmpeg", "-y", "-v", "error", "-i", raw, "-i", voice,
+        "-filter_complex", ";".join(chain), "-map", "[v]", "-map", "[a]",
         "-c:v", "libx264", "-profile:v", "high", "-level", "4.0", "-b:v", "11M", "-minrate", "11M", "-maxrate", "11M",
-        "-bufsize", "11M", "-x264-params", "nal-hrd=cbr", "-r", str(FPS), "-c:a", "aac", "-b:a", "256k", "-shortest",
-        "-movflags", "+faststart", out], check=True)
+        "-bufsize", "11M", "-x264-params", "nal-hrd=cbr", "-r", str(FPS), "-c:a", "aac", "-b:a", "256k",
+        "-ar", "48000", "-t", f"{total:.3f}", "-movflags", "+faststart", out], check=True)
     print(out)
 
 

@@ -136,6 +136,16 @@ final class KokoroSpeechEngine: SpeechEngine {
         // Recording videos of read aloud (PLATEN_MUTE_READ_ALOUD): silent,
         // so nothing plays aloud on the machine; the words move as before.
         if ProcessInfo.processInfo.environment["PLATEN_MUTE_READ_ALOUD"] != nil { player.volume = 0 }
+        // Making the App Store preview video (PLATEN_SAVE_READ_ALOUD=<file>):
+        // the Simulator's screen recording has no sound, so the voice is
+        // also written to a file (24 kHz mono), to be laid under the video.
+        // The tap is on the player, before its volume, so it can be muted.
+        if let path = ProcessInfo.processInfo.environment["PLATEN_SAVE_READ_ALOUD"], !path.isEmpty,
+           let file = try? AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: format.settings) {
+            player.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
+                try? file.write(from: buffer)
+            }
+        }
         #endif
         // A different output (Bluetooth headphones on or off, AirPlay, the
         // speaker): iOS stops and reconfigures the engine, and the player's
