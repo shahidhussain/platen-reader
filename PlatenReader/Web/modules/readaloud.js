@@ -53,6 +53,20 @@ const WIDTH = 2
 const WORD_WAIT = 600
 
 let active = false
+// Where the reading's messages go: Swift, or a check's collector
+// (`batchProbe`).
+let sink = null
+// Which reading this is (bumped by `start` and `stop`), and the requests
+// for sentences, one after another. Swift asks for more as soon as the
+// first sentences of a batch arrive, so requests overlapped; each that
+// reached a chapter's end opened the next chapter afresh, and the ones
+// that finished later put reading back at that chapter's start, over and
+// over (heard in a car, phone locked, where chapters open slowly, 29 Nov
+// 2026; a skip forward went back the same way). Now a request waits for
+// the one before it, and one left from an earlier reading does nothing.
+let reading = 0
+let sending = Promise.resolve()
+const send = (type, body) => sink ? sink(type, body) : post(type, body)
 // Whether the page follows the voice (turns to the sentence and word being
 // read). Off from the moment the reader moves the page themselves until
 // reading starts again from there: following on turned the page straight
@@ -148,10 +162,11 @@ function rangesOf(tts, marks) {
 }
 
 // The next block of SSML from the cursor, moving into later sections at
-// the end of each; null at the end of the book.
-async function nextSSML(fromRange) {
+// the end of each; null at the end of the book (or when `live()` is no
+// longer so).
+async function nextSSML(fromRange, live) {
     const count = reader.view?.book?.sections?.length ?? 0
-    for (let guard = 0; guard < count + 1 && active && cursor; guard++) {
+    for (let guard = 0; guard < count + 1 && live() && cursor; guard++) {
         let ssml
         if (!cursor.started) {
             cursor.started = true
@@ -165,6 +180,7 @@ async function nextSSML(fromRange) {
         // The end of this section: on to the next that has a document.
         let next = null
         for (let i = cursor.index + 1; i < count && !next; i++) next = await cursorAt(i)
+        if (!live()) return null
         cursor = next
     }
     return null
@@ -254,7 +270,7 @@ function pointOf(range, atEnd = false) {
 
 // Sends about BATCH sentences, or what is left of the book. `page`: reading
 // starts on this page (the first call only).
-async function sendMore(page) {
+async function sendMore(page, live) {
     let sent = 0
     // The page's start, for the first block only (see `fromPage`).
     let pageStart = page ? page.cloneRange() : null
@@ -262,17 +278,18 @@ async function sendMore(page) {
     let fromRange = page ? paragraphStart(page) : null
     // Pictures are looked for from the page reading starts on.
     if (page) sentSoFar = { doc: page.startContainer.ownerDocument, index: cursor.index, point: pointOf(page) }
-    while (active && sent < BATCH) {
-        const ssml = await nextSSML(fromRange)
+    while (live() && sent < BATCH) {
+        const ssml = await nextSSML(fromRange, live)
         fromRange = null
+        if (!live()) return
         if (!ssml) {
             // Pictures after the last words of the book.
             if (sentSoFar) {
                 const pictures = picturesBetween(sentSoFar.doc, sentSoFar.index, sentSoFar.point, null)
-                if (pictures.length) post('readAloudBlock', { lang: null, sentences: pictures })
+                if (pictures.length) send('readAloudBlock', { lang: null, sentences: pictures })
                 sentSoFar = null
             }
-            if (active) post('readAloudEnd')
+            send('readAloudEnd')
             return
         }
         const block = parseBlock(ssml)
@@ -302,7 +319,7 @@ async function sendMore(page) {
         if (firstRange) pictures = pictures.concat(picturesBetween(doc, cursor.index, sentSoFar?.point ?? null, pointOf(firstRange)))
         const lastRange = [...ranges.values()].pop()
         if (lastRange) sentSoFar = { doc, index: cursor.index, point: pointOf(lastRange, true) }
-        post('readAloudBlock', { lang: block.lang, sentences: pictures.concat(sentences) })
+        send('readAloudBlock', { lang: block.lang, sentences: pictures.concat(sentences) })
         sent += sentences.length
     }
 }
@@ -333,6 +350,7 @@ async function picture(cfi) {
 
 // Begins at the first sentence on the current page.
 async function start() {
+    const mine = ++reading
     following = true
     active = true
     wordsComing = false
@@ -340,30 +358,41 @@ async function start() {
     lingeredOn = null
     clearHighlight()
     const shown = onScreen()
-    cursor = shown ? await cursorAt(shown.index) : null
-    if (!cursor) return post('readAloudEnd')
+    const first = shown ? await cursorAt(shown.index) : null
+    if (mine !== reading) return
+    cursor = first
+    if (!cursor) return send('readAloudEnd')
     // Started on a page with no words (a picture, a cover): it is stayed on
     // a moment before reading goes on to the words.
     const here = reader.view.lastLocation?.cfi
-    if (here && pageHasNoWords()) post('readAloudBlock', { lang: null, sentences: [{ mark: here, picture: true }] })
-    return sendSafely(reader.view.lastLocation?.range ?? null)
+    if (here && pageHasNoWords()) send('readAloudBlock', { lang: null, sentences: [{ mark: here, picture: true }] })
+    return queueSend(reader.view.lastLocation?.range ?? null, mine)
 }
 
 async function more() {
     if (!active || !cursor) return
-    return sendSafely(null)
+    return queueSend(null, reading)
+}
+
+// Gathers and sends sentences for reading `mine` once the request before
+// has finished (see `reading`).
+function queueSend(page, mine) {
+    const live = () => active && mine === reading
+    const run = sending.then(() => live() ? sendSafely(page, live) : undefined)
+    sending = run.catch(() => {})
+    return run
 }
 
 // `sendMore`, but a failure ends the reading rather than leaving Swift
 // waiting for sentences that never come (reading held on its page with no
 // voice; a chapter foliate could not split into sentences did that, 30 Nov
 // 2026).
-async function sendSafely(page) {
+async function sendSafely(page, live) {
     try {
-        await sendMore(page)
+        await sendMore(page, live)
     } catch (e) {
         post('log', { level: 'error', message: `read aloud: ${e}` })
-        if (active) post('readAloudEnd')
+        if (live()) send('readAloudEnd')
     }
 }
 
@@ -518,6 +547,7 @@ function wordRange(sentence, start, length) {
 }
 
 function stop() {
+    reading++
     active = false
     clearTimeout(sentenceTimer)
     cursor = null
@@ -615,4 +645,39 @@ function probeStart() {
     }).join(' | ')
 }
 
-export const readAloud = { start, more, mark, word, picture, pictures, stop, hold, parseBlock, preview, sentences, probeStart }
+// For checks: reading asked for more `calls` times at once, as Swift does
+// when it asks again on the first sentences of a batch (and as a skip on
+// the lock screen does). Each sentence must arrive once: overlapping
+// requests that each reached a chapter's end each opened the next chapter
+// afresh, and reading went back to that chapter's start again and again
+// (heard in a car, 29 Nov 2026). The answer comes from
+// `batchProbeResult`, a moment later.
+let probeAnswer = 'running'
+function batchProbe(calls = 8) {
+    probeAnswer = 'running'
+    const marks = []
+    const runs = []
+    let ended = false
+    sink = (type, body) => {
+        if (type === 'readAloudEnd') ended = true
+        for (const s of body?.sentences ?? []) if (!s.picture && s.mark) marks.push(s.mark)
+        // As Swift does: more is asked for as soon as sentences arrive,
+        // while the batch they came in is still being gathered.
+        if (type === 'readAloudBlock' && runs.length < calls) runs.push(more())
+    }
+    start().then(async () => {
+        while (true) {
+            const count = runs.length
+            await Promise.all(runs)
+            await sending
+            if (runs.length === count) break
+        }
+        const seen = new Set(), repeated = new Set()
+        for (const m of marks) (seen.has(m) ? repeated : seen).add(m)
+        probeAnswer = `batches: ${marks.length} sentences, ${repeated.size} repeated${ended ? ', end' : ''}`
+    }).catch(e => { probeAnswer = 'error: ' + e }).finally(() => { stop(); sink = null })
+}
+const batchProbeResult = () => probeAnswer
+
+export const readAloud = { start, more, mark, word, picture, pictures, stop, hold, parseBlock, preview, sentences, probeStart,
+    batchProbe, batchProbeResult }

@@ -431,6 +431,8 @@ window.platen = {
     readAloudSentences: count => readAloud.sentences(count),
     readAloudPictures: () => readAloud.pictures(),
     readAloudProbeStart: () => readAloud.probeStart(),
+    readAloudBatchProbe: calls => readAloud.batchProbe(calls),
+    readAloudBatchProbeResult: () => readAloud.batchProbeResult(),
     measureText,
     // How many pictures on the chapters laid out reach past their page's
     // right-hand edge (none should: fitOverflowingPictures).

@@ -502,6 +502,16 @@ The Mac reads aloud as iOS does, from the same shared code:
   text, moving to the next page" over the page, as it shows "End of book"
   (`ReaderChrome.showNotice`; a run of such pages keeps the one notice up).
   The Mac has no such notice yet, so there VoiceOver alone says it.
+- One request for sentences at a time (1 Dec 2026). Swift asks for more as
+  soon as the first sentences of a batch arrive, so requests overlapped;
+  each that reached a chapter's end opened the next chapter afresh, and the
+  ones finishing later put reading back at that chapter's start, a batch of
+  about 20 sentences replayed again and again (a car, phone locked, where
+  chapters open slowly: the diagnostics showed the same run of sentences
+  three times, 29 Nov 2026; a skip forward went back the same way). Each
+  request now waits for the one before (`queueSend`), and one left from an
+  earlier reading does nothing. `platen.readAloudBatchProbe(n)` checks it
+  (corpus: novel.epub, "0 repeated").
 
 ## Still to do
 
