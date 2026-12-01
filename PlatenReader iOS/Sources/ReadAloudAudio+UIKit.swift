@@ -24,8 +24,9 @@ final class ReadAloudAudio {
     /// Paused by a call (not by the reader): resumed when the call ends, if
     /// iOS says it should.
     private var pausedByInterruption = false
-    /// iOS took the audio session away (another app's audio, a call): it
-    /// is made active again when reading goes on, as iOS asks.
+    /// iOS took the audio session away (another app's audio, a call, or
+    /// the app asleep while reading was paused): it is made active again
+    /// before reading goes on (`makeSessionActive`).
     private var sessionTaken = false
 
     /// Reading begins: the session becomes active and Now Playing shows the
@@ -60,16 +61,26 @@ final class ReadAloudAudio {
         log.info("read aloud: Now Playing cover read from the book")
     }
 
+    /// Makes the audio session active, just before reading goes on after a
+    /// pause (`ReadAloudHost.readAloudAudioWillResume`). Always, not only
+    /// when iOS has said it took the session: an app asleep while reading
+    /// was paused loses it, and hears so only once woken, after the play
+    /// that woke it (CarPlay's play, 30 Nov 2026: the voice was told to play
+    /// first, stayed silent, and the app showed it as playing). Making an
+    /// active session active again costs nothing.
+    func makeSessionActive() {
+        guard controls != nil else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            if sessionTaken { log.info("read aloud: audio session active again") }
+            sessionTaken = false
+        } catch {
+            log.error("Read aloud: audio session before going on: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
     /// Now Playing kept up to date (the chapter changes as reading goes on).
     func update(title: String, author: String, chapter: String, playing: Bool) {
-        if playing, sessionTaken {
-            // Reading goes on after another app's audio or a call (by the
-            // speaker, the lock screen, or iOS saying to resume).
-            sessionTaken = false
-            do { try AVAudioSession.sharedInstance().setActive(true) } catch {
-                log.error("Read aloud: audio session after an interruption: \(error.localizedDescription, privacy: .public)")
-            }
-        }
         var info: [String: Any] = [
             // The book's title, and its author under it: the chapter's
             // name alone ("I") said little on the lock screen. The chapter
@@ -117,14 +128,18 @@ final class ReadAloudAudio {
             }
             commandTargets.append((command, target))
         }
-        add(center.playCommand) { [weak self] in self?.controls?.play() }
-        add(center.pauseCommand) { [weak self] in self?.controls?.pause() }
+        // Each logged, so a diagnostics file shows what the lock screen,
+        // CarPlay or headphones asked for and when.
+        add(center.playCommand) { [weak self] in log.info("read aloud: media controls: play"); self?.controls?.play() }
+        add(center.pauseCommand) { [weak self] in log.info("read aloud: media controls: pause"); self?.controls?.pause() }
         add(center.togglePlayPauseCommand) { [weak self] in
             guard let self else { return }
-            if MPNowPlayingInfoCenter.default().playbackState == .playing { self.controls?.pause() } else { self.controls?.play() }
+            let playing = MPNowPlayingInfoCenter.default().playbackState == .playing
+            log.info("read aloud: media controls: play/pause (\(playing ? "pausing" : "playing", privacy: .public))")
+            if playing { self.controls?.pause() } else { self.controls?.play() }
         }
-        add(center.nextTrackCommand) { [weak self] in self?.controls?.skip(1) }
-        add(center.previousTrackCommand) { [weak self] in self?.controls?.skip(-1) }
+        add(center.nextTrackCommand) { [weak self] in log.info("read aloud: media controls: next"); self?.controls?.skip(1) }
+        add(center.previousTrackCommand) { [weak self] in log.info("read aloud: media controls: previous"); self?.controls?.skip(-1) }
         // No seeking, and no "15 seconds" skips: sentences are the steps.
         for command in [center.changePlaybackPositionCommand, center.skipForwardCommand, center.skipBackwardCommand,
                         center.seekForwardCommand, center.seekBackwardCommand] as [MPRemoteCommand] {
@@ -143,11 +158,14 @@ final class ReadAloudAudio {
             let type = (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
             let options = (note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt)
                 .map(AVAudioSession.InterruptionOptions.init) ?? []
+            // The session was taken while the app was asleep, reading paused
+            // (iOS says so only once the app is woken).
+            let asleep = (note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt) == AVAudioSession.InterruptionReason.appWasSuspended.rawValue
             MainActor.assumeIsolated {
                 guard let self else { return }
                 switch type {
                 case .began:
-                    log.info("read aloud: paused, as other audio took over")
+                    log.info("read aloud: paused, as \(asleep ? "the app slept while paused" : "other audio took over", privacy: .public)")
                     self.sessionTaken = true
                     self.pausedByInterruption = true
                     self.controls?.pause()
@@ -166,6 +184,7 @@ final class ReadAloudAudio {
             let reason = (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
                 .flatMap(AVAudioSession.RouteChangeReason.init)
             MainActor.assumeIsolated {
+                log.info("read aloud: audio route changed (\(reason.map { String($0.rawValue) } ?? "?", privacy: .public): \(AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType.rawValue).joined(separator: ","), privacy: .public))")
                 if reason == .oldDeviceUnavailable { self?.controls?.pause() }
             }
         })

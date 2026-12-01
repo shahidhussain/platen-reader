@@ -27,9 +27,9 @@ final class ReadAloudStarterTests: XCTestCase {
         XCTAssertEqual(source.calls, ["pause"])
         state.readAloud = .paused
         starter.toggle()
-        XCTAssertEqual(source.calls, ["pause", "resume"])
+        XCTAssertEqual(source.calls, ["pause", "audio ready", "resume"], "the audio is made ready before reading goes on")
         starter.stop()
-        XCTAssertEqual(source.calls, ["pause", "resume", "stop"])
+        XCTAssertEqual(source.calls, ["pause", "audio ready", "resume", "stop"])
     }
 
     func testAnEnglishBookAsksWhichVoiceFirst() throws {
@@ -148,6 +148,22 @@ final class ReadAloudStarterTests: XCTestCase {
         withExtendedLifetime(starter) {}
     }
 
+    /// Play on the lock screen or in CarPlay makes the audio ready before
+    /// the reading goes on: it was silent while showing as playing, as iOS
+    /// had taken the audio session while reading was paused (30 Nov 2026).
+    func testPlayFromTheLockScreenMakesTheAudioReadyFirst() throws {
+        ReadAloudSettings.shared.choice = .apple
+        let (state, source, host) = make()
+        AppDefaults.store.set(true, forKey: ReadAloudStarter.noteShownKey(AppleVoices.baseLanguage(source.readAloudLanguage)))
+        let starter = ReadAloudStarter(state: state, host: host)
+        starter.toggle()
+        let controls = try XCTUnwrap(host.controls)
+        source.calls.removeAll()
+        controls.play()
+        XCTAssertEqual(source.calls, ["audio ready", "resume"])
+        withExtendedLifetime(starter) {}
+    }
+
     private func make() -> (ReaderState, FakeSource, FakeHost) {
         let state = ReaderState()
         let source = FakeSource()
@@ -183,9 +199,11 @@ private final class FakeHost: ReadAloudHost {
     }
     func readAloudDownloadVoice(done: @escaping (Bool) -> Void) { downloads += 1 }
     var notices: [String] = []
+    var controls: ReadAloudControls?
+    func readAloudAudioWillResume() { source.calls.append("audio ready") }
     func readAloudNotice(_ text: String) { notices.append(text) }
     var audio: [String] = []
-    func readAloudAudioBegin(controls: ReadAloudControls) { audio.append("begin") }
+    func readAloudAudioBegin(controls: ReadAloudControls) { audio.append("begin"); self.controls = controls }
     func readAloudAudioUpdate(chapter: String, playing: Bool) { audio.append(playing ? "playing" : "paused") }
     func readAloudAudioEnd() { audio.append("end") }
 }

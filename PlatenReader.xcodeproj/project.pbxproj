@@ -29,9 +29,9 @@
 		A1B2C3D4E5F6000000000006 /* Web */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Web; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000008 /* PlatenCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = PlatenCore; sourceTree = "<group>"; };
-		A1B2C3D4E5F6000000000009 /* Platen Reader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Platen Reader.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F6000000000009 /* .app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = .app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6000000000023 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A1B2C3D4E5F6000000000024 /* Platen Reader.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Platen Reader.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D4E5F6000000000024 /* .app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = .app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F600000000002F /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Shared.xcconfig; path = Config/Shared.xcconfig; sourceTree = "<group>"; };
 		A1B2C3D4E5F6000000000030 /* PlatenReaderUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlatenReaderUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1B2C3D4E5F6000000000040 /* PlatenReaderTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PlatenReaderTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -117,8 +117,8 @@
 		A1B2C3D4E5F6000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A1B2C3D4E5F6000000000009 /* Platen Reader.app */,
-				A1B2C3D4E5F6000000000024 /* Platen Reader.app */,
+				A1B2C3D4E5F6000000000009 /* .app */,
+				A1B2C3D4E5F6000000000024 /* .app */,
 				A1B2C3D4E5F6000000000030 /* PlatenReaderUITests.xctest */,
 				A1B2C3D4E5F6000000000040 /* PlatenReaderTests.xctest */,
 			);
@@ -170,7 +170,7 @@
 				F72762AA30BA878300A367A3 /* Sparkle */,
 			);
 			productName = PlatenReader;
-			productReference = A1B2C3D4E5F6000000000009 /* Platen Reader.app */;
+			productReference = A1B2C3D4E5F6000000000009 /* .app */;
 			productType = "com.apple.product-type.application";
 		};
 		A1B2C3D4E5F6000000000025 /* PlatenReader iOS */ = {
@@ -195,7 +195,7 @@
 				A1B2C3D4E5F600000000002B /* PlatenCore */,
 			);
 			productName = "PlatenReader iOS";
-			productReference = A1B2C3D4E5F6000000000024 /* Platen Reader.app */;
+			productReference = A1B2C3D4E5F6000000000024 /* .app */;
 			productType = "com.apple.product-type.application";
 		};
 		A1B2C3D4E5F6000000000032 /* PlatenReaderUITests */ = {
