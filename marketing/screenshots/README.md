@@ -44,8 +44,19 @@ The screenshots are seen worldwide, so a book shown open must be public domain e
 ## Later
 
 - Mac screenshots at 16:10 (the Mac's `scripts/run-debug.sh` has its own hooks).
-- An App Store preview video, recorded from the same scenes with `simctl io recordVideo`.
 
 ## Header and search results picture
 
-`python3 make-header.py` (after `build.sh`) makes the product page header for iOS and iPadOS 27: `build/header/header.png`, 5244 × 2950, flat RGB. It shows the icon, "Platen Reader" and a phrase ("Listen to your books like an audiobook. No tracking, always free.") on warm charcoal, beside an iPad reading Zoe and Zephy (captured first with `capture.py --device ipad --scenes header-scenes`), with everything in the area both App Store crops keep (21:9 header, 3:2 search). `preview-21x9.png` and `preview-3x2.png` show each crop with that area outlined in red.
+`python3 make-header.py` (after `capture.py --device iphone --scenes header-scenes`) makes the product page header for iOS and iPadOS 27 in both sizes App Store Connect takes, flat RGB: `build/header/universal.png` (5244 × 2950, 16:9: the product page header and search results) and `header-21x9.png` (3840 × 1646: the header only). Each shows the icon, "Platen Reader" and a phrase ("Listen to your books like an audiobook. No tracking, always free.") on warm charcoal, beside an iPhone reading Zoe and Zephy.
+
+An iPhone shows only the middle of the picture. The first header (an iPad and the words across nearly the whole width) came out cut at both sides, so everything now sits in a block centred on Apple's art safe area (universal: 1402 × 962 at 1921, 660; 21:9: 1646 × 661 at 1097, 493) and well inside what an iPhone shows (measured: about the middle 4000 px of the universal picture). `preview-<name>.png` shows roughly the iPhone's view, with Apple's safe area outlined in red. Check it with App Store Connect's own Preview too.
+
+## App preview video
+
+`record-preview.py` makes the video shown before the screenshots (15 to 30 s; 886 × 1920 for the large iPhones; 30 fps H.264 at about 11 Mbit/s, with a silent stereo AAC track): Home, a tap on Classics, a tap on Jane Eyre, a tap that shows the controls, a tap on the speaker, a tap that hides the controls, then read aloud underlining the words as it goes. In three stages:
+
+1. `record-preview.py prepare` sets up our own iPhone simulator with Home as on the "No library to maintain" screenshot, the natural voice chosen. Open Jane Eyre once and turn to a page of text (its position is kept), then start the app again on Home. Start it with `PLATEN_KEEP_CONTROLS=1` and no `PLATEN_STEPS`: steps run again in every book opened in that launch, and the controls' 4 s timeout is shorter than a scripted tap takes.
+2. `record-preview.py record`, or `xcrun simctl io <udid> recordVideo --codec=h264 build/preview/raw.mov`, while the taps are made one after another (each waiting for the one before: a tap made while the book is still opening is dropped).
+3. Write `build/preview/taps.json` (each tap's time in the recording and place in points, and the stretches to keep, the waits cut short) and run `record-preview.py edit`, which draws a circle at each tap (the Simulator's recording shows no finger) and writes `build/preview/preview.mp4`.
+
+The recording has no sound (the Simulator's recording takes none), so the read aloud is seen, not heard; previews start muted on the App Store anyway.
