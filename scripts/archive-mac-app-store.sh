@@ -21,7 +21,9 @@ set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT"
 
-team=$(sed -n 's/^DEVELOPMENT_TEAM[^=]*=[[:space:]]*\([A-Z0-9]\{10\}\).*/\1/p' Config/Local.xcconfig 2>/dev/null | head -1)
+# The line may be DEVELOPMENT_TEAM[sdk=iphone*] = ABCDE12345 (the iOS one,
+# whose condition has an "=" of its own), so the ID is what follows the last "=".
+team=$(sed -n 's/^DEVELOPMENT_TEAM.*=[[:space:]]*\([A-Z0-9]\{10\}\)[[:space:]]*$/\1/p' Config/Local.xcconfig 2>/dev/null | head -1)
 if [ -z "$team" ]; then
     echo "No team ID found: add your team ID to Config/Local.xcconfig (see Config/Shared.xcconfig)." >&2
     exit 1
