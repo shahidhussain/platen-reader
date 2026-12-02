@@ -42,6 +42,21 @@ jobs:
             -configuration Debug -destination "generic/platform=iOS Simulator" \
             -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
 
+      # The Mac App Store build (Config/MacAppStore.xcconfig): it must still
+      # build, be sandboxed and carry no Sparkle, which App Review rejects.
+      # Signed ad hoc (the target's own signing), which is enough to check
+      # its entitlements; its own folder, so the Debug app the corpus checks
+      # use is not replaced.
+      - name: Build the Mac App Store app
+        run: |
+          xcodebuild -project PlatenReader.xcodeproj -scheme PlatenReader \
+            -configuration Debug -derivedDataPath build/DerivedData-MacAppStore \
+            -xcconfig Config/MacAppStore.xcconfig build
+          app="build/DerivedData-MacAppStore/Build/Products/Debug/Platen Reader.app"
+          codesign -d --entitlements - "$app" | grep -q com.apple.security.app-sandbox
+          test ! -e "$app/Contents/Frameworks/Sparkle.framework"
+          ! otool -L "$app/Contents/MacOS/Platen Reader" "$app/Contents/MacOS/Platen Reader.debug.dylib" | grep -i sparkle
+
       - name: Generate the robustness corpus
         run: python3 scripts/make-fixtures.py
 

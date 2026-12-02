@@ -10,6 +10,11 @@ asks for, without an alpha channel (it rejects transparency):
   build/final/<en-GB|en-US>/<iphone|iphone-6.3|ipad>/<scene>.png
   build/contact-sheet.html   every final picture side by side
 
+With --mac it makes the Mac App Store set instead, from mac-scenes/ and the
+windows mac-capture.py saved: build/final/<en-GB|en-US>/mac/<scene>.png at
+2880 × 1800 (16:10, the largest size App Store Connect takes for the Mac),
+each window shown as the Mac shows it, with its own corners and a shadow.
+
 Changing a caption means editing the scene's scene.md and running this
 again; nothing is captured again.
 
@@ -38,6 +43,7 @@ PAGES = os.path.join(BUILD, "pages")
 # App Store Connect's sizes (Help > Screenshot specifications): the 6.9-inch
 # iPhone and the 13-inch iPad, portrait.
 CANVAS = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
+MAC_CANVAS = {"mac": (2880, 1800)}
 # App Store Connect may instead ask for the 6.1/6.3-inch iPhone ("medium
 # display": 1206 × 2622, as it did for 1.0.3). That is the 6.9-inch picture's
 # shape within a pixel, so each iPhone picture is also saved scaled down.
@@ -96,6 +102,13 @@ def device_box(raw, width, height, device, landscape):
     in width × height. Returns the HTML for it."""
     picture = Image.open(raw)
     pw, ph = picture.size
+    path = os.path.relpath(raw, PAGES)
+    if device == "mac":
+        # A Mac window: its snapshot already has the window's own rounded
+        # corners (transparent outside them), so no frame, only a shadow.
+        scale = min(width / pw, height / ph)
+        return (f'<img class="window" src="{html.escape(path)}"'
+                f' style="width:{pw * scale:.1f}px; height:{ph * scale:.1f}px">')
     # The frame's edge, and the screen's own rounded corners, in proportion
     # to the screen's shorter side.
     short = min(pw, ph)
@@ -103,7 +116,6 @@ def device_box(raw, width, height, device, landscape):
     radius = short * (0.14 if device == "iphone" else 0.03)
     scale = min(width / (pw + 2 * bezel), height / (ph + 2 * bezel))
     w, h, b, r = pw * scale, ph * scale, bezel * scale, radius * scale
-    path = os.path.relpath(raw, PAGES)
     return (f'<div class="device" style="padding:{b:.1f}px; border-radius:{r + b:.1f}px">'
             f'<img src="{html.escape(path)}" style="width:{w:.1f}px; height:{h:.1f}px;'
             f' border-radius:{r:.1f}px"></div>')
@@ -111,7 +123,7 @@ def device_box(raw, width, height, device, landscape):
 
 def page(scene, device, locale, palette):
     """The HTML for one screenshot."""
-    W, H = CANVAS[device]
+    W, H = {**CANVAS, **MAC_CANVAS}[device]
     colours = palette.get(scene["id"][:2], palette["01"])
     top = scene.get("background") or colours["top"]
     headline = html.escape(field(scene, "headline", device, locale))
@@ -120,22 +132,22 @@ def page(scene, device, locale, palette):
     # App Store size, and their words are in the description): a scene with
     # no subheading has no line for one, and a shorter header.
     sub = f"<p>{subheading}</p>" if subheading else ""
-    iphone = device == "iphone"
-    margin = 90 if iphone else 150
-    title_size, body_size = (112, 52) if iphone else (124, 58)
+    iphone, mac = device == "iphone", device == "mac"
+    margin = 90 if iphone else (130 if mac else 150)
+    title_size, body_size = (112, 52) if iphone else ((104, 50) if mac else (124, 58))
     raw = os.path.join(BUILD, "raw", device, scene["id"] + ".png")
 
     if scene.get("show") == "none":
         # The closing card: the icon, then the caption, centred.
         icon = os.path.relpath(os.path.join(BUILD, "icon.png"), PAGES)
-        size = W * (0.3 if iphone else 0.22)
+        size = W * (0.3 if iphone else (0.16 if mac else 0.22))
         body = (f'<main class="closing"><img class="icon" src="{icon}" style="width:{size:.0f}px;'
                 f' height:{size:.0f}px; border-radius:{size * 0.2237:.0f}px">'
                 f'<h1>{headline}</h1>{sub}</main>')
     else:
         if not os.path.exists(raw):
             sys.exit(f"No capture for {scene['id']} on {device}: run capture.py first")
-        header = (700 if iphone else 600) if subheading else (520 if iphone else 440)
+        header = (700 if iphone else 600) if subheading else (520 if iphone else (330 if mac else 440))
         landscape = scene.get("orientation") == "landscape"
         stage_w, stage_h = W - 2 * margin, H - header - margin
         before = raw.replace(".png", "-before.png")
@@ -179,6 +191,7 @@ p {{ font-weight: 400; font-size: {body_size}px; line-height: 1.32; opacity: 0.8
 .stage:has(.turn) {{ align-items: center; padding-bottom: {margin}px; }}
 .device {{ background: {colours['frame']}; box-shadow: 0 {H * 0.012:.0f}px {H * 0.03:.0f}px rgba(40, 25, 5, 0.28); }}
 .device img {{ display: block; }}
+.window {{ display: block; filter: drop-shadow(0 {H * 0.012:.0f}px {H * 0.022:.0f}px rgba(40, 25, 5, 0.30)); }}
 .turn {{ display: flex; flex-direction: column; width: {W - 2 * margin}px; }}
 .upright {{ align-self: flex-start; margin-left: {(W - 2 * margin) * 0.04:.0f}px; }}
 .sideways {{ align-self: flex-end; position: relative; }}
@@ -218,7 +231,7 @@ def frame_is_empty(picture):
     return max(ImageStat.Stat(middle).stddev) < 3
 
 
-def contact_sheet(outputs):
+def contact_sheet(outputs, name="contact-sheet.html"):
     """build/contact-sheet.html: every final picture, by storefront and
     device, to look at the set as a whole."""
     rows = []
@@ -226,7 +239,7 @@ def contact_sheet(outputs):
         pictures = "".join(f'<figure><img src="{os.path.relpath(p, BUILD)}"><figcaption>'
                            f'{html.escape(os.path.basename(p))}</figcaption></figure>' for p in paths)
         rows.append(f"<h2>{locale} · {device}</h2><div class='row'>{pictures}</div>")
-    with open(os.path.join(BUILD, "contact-sheet.html"), "w", encoding="utf-8") as f:
+    with open(os.path.join(BUILD, name), "w", encoding="utf-8") as f:
         f.write("<!DOCTYPE html><meta charset='utf-8'><title>Platen Reader · App Store screenshots</title>"
                 "<style>body{font:15px -apple-system,sans-serif;background:#eee;margin:24px}"
                 ".row{display:flex;gap:16px;align-items:flex-start;margin-bottom:32px}"
@@ -243,7 +256,9 @@ def main():
                         "AppIcon.appiconset", "AppIcon-1024.png")
     shutil.copy(icon, os.path.join(BUILD, "icon.png"))
 
-    root = os.path.join(HERE, "scenes")
+    mac = "--mac" in sys.argv
+    canvases = MAC_CANVAS if mac else CANVAS
+    root = os.path.join(HERE, "mac-scenes" if mac else "scenes")
     # --only <text>: just the scenes whose folder name contains it (a scene
     # with no screenshot, such as 04, needs no captures).
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
@@ -251,7 +266,7 @@ def main():
               if os.path.isfile(os.path.join(root, n, "scene.md")) and only in n]
     outputs = {}
     for locale_name, locale in LOCALES.items():
-        for device, size in CANVAS.items():
+        for device, size in canvases.items():
             for scene in scenes:
                 page_path = os.path.join(PAGES, f"{locale_name}-{device}-{scene['id']}.html")
                 with open(page_path, "w", encoding="utf-8") as f:
@@ -266,8 +281,8 @@ def main():
                     Image.open(out).resize(smaller, Image.LANCZOS).save(small_out)
                     outputs.setdefault((locale_name, name), []).append(small_out)
                 print(f"  {os.path.relpath(out, HERE)}", flush=True)
-    contact_sheet(outputs)
-    print(f"Contact sheet: {os.path.relpath(os.path.join(BUILD, 'contact-sheet.html'), HERE)}")
+    contact_sheet(outputs, "mac-contact-sheet.html" if mac else "contact-sheet.html")
+    print(f"Contact sheet: {os.path.relpath(os.path.join(BUILD, 'mac-contact-sheet.html' if mac else 'contact-sheet.html'), HERE)}")
 
 
 if __name__ == "__main__":

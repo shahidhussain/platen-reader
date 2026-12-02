@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Read by macOS the first time the sandboxed Mac App Store build runs: it
+     MOVES these into the app's container, so a reader coming from the
+     direct-download build keeps their places, bookmarks, Home's lists,
+     offline copies, the natural voice and their settings. It is a move, not a
+     copy (macOS offers no copy): the direct-download build, if run again
+     afterwards on the same Mac, starts afresh. The direct-download build is
+     not sandboxed, so macOS ignores this file there.
+     Apple: "Migrating your app's files to its App Sandbox container". -->
+<plist version="1.0">
+<dict>
+	<key>Move</key>
+	<array>
+		<string>${ApplicationSupport}/Platen Reader</string>
+		<string>${Library}/Preferences/org.platenreader.PlatenReader.plist</string>
+	</array>
+</dict>
+</plist>

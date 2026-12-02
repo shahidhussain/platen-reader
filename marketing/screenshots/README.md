@@ -41,9 +41,14 @@ The screenshots are seen worldwide, so a book shown open must be public domain e
 
 - **Device frames:** a drawn frame stands in for Apple's. If you prefer Apple's own, download from Apple Design Resources (Product Bezels) the iPhone 17 Pro Max (or newer) portrait PNG and the iPad Pro 13-inch (M5 or M4) portrait and landscape PNGs into `bezels/`.
 
-## Later
+## Mac
 
-- Mac screenshots at 16:10 (the Mac's `scripts/run-debug.sh` has its own hooks).
+The Mac App Store set (16:10, 2880 × 1800) comes from the Mac app's own
+windows: `python3 mac-capture.py` (scenes in `mac-scenes/`, captured through
+`scripts/run-debug.sh` in a 1280 × 800 window, with the books in a
+temporary `~/Books`), then `python3 compose.py --mac`, which writes
+`build/final/<en-GB|en-US>/mac/` and `build/mac-contact-sheet.html`. See
+docs/mac-app-store.md.
 
 ## Header and search results picture
 
