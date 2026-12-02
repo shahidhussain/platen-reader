@@ -28,6 +28,14 @@ Three stages:
       underlined). The Simulator makes speech far more slowly than a phone,
       so it can fall silent for seconds between sentences: cut those waits
       from both, a piece of voice per sentence or run of sentences.
+      Read "at" from frames decoded from the start of raw.mov (as edit
+      does), never from a seek such as `ffmpeg -ss 20 -i raw.mov`: the
+      recording only has a frame when the screen changes, so a seek can
+      land a second or so away from the time asked for, and the voice
+      then runs ahead of the underline or behind it. In the voice file the
+      start of each sentence shows as the end of a silence (ffmpeg's
+      silencedetect); place each piece so that moment meets the frame
+      where the sentence's first word is first underlined.
 
   record-preview.py edit
       Makes build/preview/preview.mp4 from them: the kept stretches joined,
@@ -158,7 +166,9 @@ def edit():
 
     out = os.path.join(OUT, "preview.mp4")
     subprocess.run([
-        "ffmpeg", "-y", "-v", "error", "-i", raw, "-i", voice,
+        # Only the voice file's first minutes are read: the app keeps adding
+        # silence to it for as long as it runs, so it can grow to gigabytes.
+        "ffmpeg", "-y", "-v", "error", "-i", raw, "-t", "300", "-i", voice,
         "-filter_complex", ";".join(chain), "-map", "[v]", "-map", "[a]",
         "-c:v", "libx264", "-profile:v", "high", "-level", "4.0", "-b:v", "11M", "-minrate", "11M", "-maxrate", "11M",
         "-bufsize", "11M", "-x264-params", "nal-hrd=cbr", "-r", str(FPS), "-c:a", "aac", "-b:a", "256k",
