@@ -48,6 +48,14 @@ codesign -d --entitlements - "$app" 2>/dev/null | grep -q "com.apple.security.ap
     || { echo "Not sandboxed." >&2; problems=1; }
 if [ -e "$app/Contents/Frameworks/Sparkle.framework" ]; then echo "Sparkle.framework is in the app." >&2; problems=1; fi
 if otool -L "$app/Contents/MacOS/Platen Reader" | grep -qi sparkle; then echo "The app still links Sparkle." >&2; problems=1; fi
+# A bundle in Resources keeps whatever signature it was archived with, as
+# Xcode does not re-sign it for the store (ITMS-90284), so none may have one
+# (Config/MacAppStore.xcconfig, CODE_SIGNING_ALLOWED).
+for bundle in "$app"/Contents/Resources/*.bundle; do
+    [ -e "$bundle" ] || continue
+    if codesign -d "$bundle" >/dev/null 2>&1; then echo "$(basename "$bundle") is signed on its own." >&2; problems=1; fi
+done
+codesign --verify --deep --strict "$app" || { echo "The app's signature does not verify." >&2; problems=1; }
 [ "$problems" = 0 ] || exit 1
 
 echo "Archived, sandboxed, no Sparkle:"
