@@ -207,7 +207,18 @@ private struct ThemeSwatches: View {
 
 /// One row per supported type, with its current default app and a button to
 /// make Platen the default.
+///
+/// The Mac App Store build is sandboxed, and a sandboxed app cannot change
+/// which app opens a type of file (NSWorkspace's setDefaultApplication fails
+/// there). So that build shows each type's default without the buttons, and
+/// says how to choose Platen in Finder instead (spec, "Mac App Store build").
 private struct FileTypesSettingsView: View {
+    #if APP_STORE
+    static let canMakeDefault = false
+    #else
+    static let canMakeDefault = true
+    #endif
+
     struct Row: Identifiable {
         let id: String
         let label: String
@@ -239,23 +250,36 @@ private struct FileTypesSettingsView: View {
                     LabeledContent(row.label) {
                         HStack {
                             Text(defaults[row.id] ?? "—").foregroundStyle(.secondary)
-                            Button("Make Platen the Default") { makeDefault([row]) }
-                                .disabled(row.type == nil || defaults[row.id] == appName)
+                            if Self.canMakeDefault {
+                                Button("Make Platen the Default") { makeDefault([row]) }
+                                    .disabled(row.type == nil || defaults[row.id] == appName)
+                            }
                         }
                     }
                 }
             }
             Section {
-                Button("Make Platen the Default for All Ebooks") { makeDefault(Self.rows.filter(\.inAll)) }
-                Text("Plain text is left out, since most text files are not books. Use its own button to open all text files in Platen.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if Self.canMakeDefault {
+                    Button("Make Platen the Default for All Ebooks") { makeDefault(Self.rows.filter(\.inAll)) }
+                    Text("Plain text is left out, since most text files are not books. Use its own button to open all text files in Platen.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("To open a type of book in Platen Reader whenever you double-click one: select a book of that type in Finder, choose File › Get Info, choose Platen Reader under “Open with”, then click Change All.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
                 if let error { Text(error).foregroundStyle(.red) }
             }
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear(perform: refresh)
+        // Read again on coming back to the app, so a default changed in
+        // Finder's Get Info meanwhile shows here.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
     }
 
     private var appName: String { FileManager.default.displayName(atPath: Bundle.main.bundlePath) }
