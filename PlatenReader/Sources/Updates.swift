@@ -1,11 +1,14 @@
 import AppKit
-#if canImport(Sparkle)
+#if canImport(Sparkle) && !APP_STORE
 import Sparkle
 #endif
 
 /// Updates for the direct-download Mac app, by Sparkle (spec, "Decisions
-/// made": Updates; docs/updates.md). The App Store builds, iOS and the later
-/// Mac App Store one, update through the store and contain no Sparkle code.
+/// made": Updates; docs/updates.md). The App Store builds, iOS and the Mac
+/// App Store one, update through the store and contain no Sparkle code: the
+/// Mac App Store build is compiled with `APP_STORE`
+/// (Config/MacAppStore.xcconfig), which leaves out every line below that
+/// uses Sparkle, and its framework is then taken out of the app.
 ///
 /// - Sparkle looks at the appcast (`SUFeedURL` in Info.plist: a small file on
 ///   the project's website listing the latest version) about once a day, if
@@ -25,7 +28,7 @@ import Sparkle
 final class Updates: NSObject {
     static let shared = Updates()
 
-    #if canImport(Sparkle)
+    #if canImport(Sparkle) && !APP_STORE
     /// Sparkle's standard updater: its own windows for "an update is
     /// available", the download and the restart. Started in `start()`.
     private let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil,
@@ -34,7 +37,7 @@ final class Updates: NSObject {
 
     /// Whether this build checks for updates at all.
     nonisolated var isAvailable: Bool {
-        #if canImport(Sparkle) && !DEBUG
+        #if canImport(Sparkle) && !APP_STORE && !DEBUG
         return ProcessInfo.processInfo.environment["PLATEN_TEST_HOME"] == nil && Self.hasPublicKey
         #else
         return false
@@ -50,7 +53,7 @@ final class Updates: NSObject {
 
     /// At launch (AppDelegate).
     func start() {
-        #if canImport(Sparkle)
+        #if canImport(Sparkle) && !APP_STORE
         guard isAvailable else { return }
         do {
             try controller.updater.start()
@@ -62,7 +65,7 @@ final class Updates: NSObject {
 
     /// Platen Reader › Check for Updates….
     @objc func checkForUpdates(_ sender: Any?) {
-        #if canImport(Sparkle)
+        #if canImport(Sparkle) && !APP_STORE
         controller.checkForUpdates(sender)
         #endif
     }
@@ -70,14 +73,14 @@ final class Updates: NSObject {
     /// Settings › Advanced › Check for updates automatically.
     var checksAutomatically: Bool {
         get {
-            #if canImport(Sparkle)
+            #if canImport(Sparkle) && !APP_STORE
             return controller.updater.automaticallyChecksForUpdates
             #else
             return false
             #endif
         }
         set {
-            #if canImport(Sparkle)
+            #if canImport(Sparkle) && !APP_STORE
             controller.updater.automaticallyChecksForUpdates = newValue
             #endif
         }

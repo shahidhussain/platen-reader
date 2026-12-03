@@ -1,0 +1,44 @@
+// The Mac App Store build. It is the same Mac target as the direct-download
+// build, with these settings laid over it on the xcodebuild command line:
+//
+//   xcodebuild … -scheme PlatenReader -xcconfig Config/MacAppStore.xcconfig
+//
+// scripts/archive-mac-app-store.sh does that (and signs it for the store);
+// docs/mac-app-store.md says how it reaches the store. The download build
+// (release.yml) never uses this file.
+//
+// What it changes, and why:
+// - The App Sandbox, which every Mac App Store app must have, with only what
+//   Platen needs (PlatenReader/PlatenReader-AppStore.entitlements).
+// - APP_STORE, a Swift condition: it leaves out Sparkle's code (the store
+//   updates the app; Updates.swift) and the File Types tab's "Make Platen the
+//   Default" buttons, which a sandboxed app cannot use (SettingsWindow.swift).
+// - No Sparkle in the app at all: with no code using it, the linker drops it
+//   (-dead_strip_dylibs), and the Mac target's "Remove Sparkle (Mac App
+//   Store)" build phase deletes the framework the package would otherwise
+//   copy in. App Review rejects an app carrying Sparkle's updater helpers.
+// Signing is not set here: the archive script signs with your own team
+// (DEVELOPMENT_TEAM from Config/Local.xcconfig, "Apple Development"), and
+// Xcode makes the store profile itself. Left alone, the Mac target's own
+// ad-hoc signing applies, which is enough to try the sandboxed app locally.
+
+// The entitlements are for the app alone: this file reaches every target
+// the build makes, the packages' bundles and the tests included, and the
+// path means nothing to them ("app" is the app's WRAPPER_EXTENSION).
+PLATEN_ENTITLEMENTS_app = PlatenReader/PlatenReader-AppStore.entitlements
+CODE_SIGN_ENTITLEMENTS = $(PLATEN_ENTITLEMENTS_$(WRAPPER_EXTENSION))
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = APP_STORE $(inherited)
+OTHER_LDFLAGS = $(inherited) -Wl,-dead_strip_dylibs
+PLATEN_APP_STORE = YES
+// The build phase that removes Sparkle writes inside the built app.
+ENABLE_USER_SCRIPT_SANDBOXING = NO
+
+// The packages' resource bundles (PlatenCore_PlatenCore.bundle, in the app's
+// Resources) are not signed on their own. They hold data, not code, and the
+// app's signature already covers every file in them. Signed, they kept the
+// "Apple Development" signature the archive was made with: when Xcode
+// re-signs the app for the store it leaves alone a bundle inside Resources,
+// and App Store Connect rejected the upload for it (ITMS-90284, 2 Dec 2026).
+// Every other target is signed as before ("bundle" is their WRAPPER_EXTENSION).
+PLATEN_SIGNING_bundle = NO
+CODE_SIGNING_ALLOWED = $(PLATEN_SIGNING_$(WRAPPER_EXTENSION):default=YES)

@@ -1041,6 +1041,9 @@
     "Title, then Author" : {
 
     },
+    "To open a type of book in Platen Reader whenever you double-click one: select a book of that type in Finder, choose File › Get Info, choose Platen Reader under “Open with”, then click Change All." : {
+
+    },
     "Touch and hold a book’s cover, in a folder or in Recent Books, and choose Add to Favourites." : {
 
     },

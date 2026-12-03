@@ -155,6 +155,7 @@
 				A1B2C3D4E5F600000000000B /* Sources */,
 				A1B2C3D4E5F600000000000C /* Frameworks */,
 				A1B2C3D4E5F600000000000D /* Resources */,
+				A1B2C3D4E5F600000000004E /* Remove Sparkle (Mac App Store) */,
 			);
 			buildRules = (
 			);
@@ -332,6 +333,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# Writes the git commit this build was made from into the built app's\n# Info.plist (PlatenCommit), for the version line on the start-up screens,\n# so a phone shows which code it runs. A trailing + means uncommitted\n# changes. Without git (or outside a checkout) it writes nothing.\ncommit=$(git -C \"$SRCROOT\" rev-parse --short HEAD 2>/dev/null) || exit 0\ngit -C \"$SRCROOT\" diff --quiet HEAD -- 2>/dev/null || commit=\"$commit+\"\nplist=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\n/usr/libexec/PlistBuddy -c \"Delete :PlatenCommit\" \"$plist\" 2>/dev/null\n/usr/libexec/PlistBuddy -c \"Add :PlatenCommit string $commit\" \"$plist\"\n";
+			showEnvVarsInLog = 0;
+		};
+		A1B2C3D4E5F600000000004E /* Remove Sparkle (Mac App Store) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Remove Sparkle (Mac App Store)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The Mac App Store build (Config/MacAppStore.xcconfig sets\n# PLATEN_APP_STORE) carries no Sparkle: the store updates the app, and App\n# Review rejects Sparkle's updater helpers. Its code is already left out\n# (APP_STORE), so this deletes the framework the package copies in. The\n# download build keeps it.\n[ \"${PLATEN_APP_STORE:-NO}\" = YES ] || exit 0\nrm -rf \"$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/Sparkle.framework\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */

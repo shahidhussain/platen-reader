@@ -297,6 +297,7 @@ The iOS app is the Mac reader on a touch screen: the same core, the same web she
 **Mac App Store build** (after launch; not part of 1.0)
 
 - Same bundle ID as iOS and the direct-download build. It is sandboxed, so check before release: whether `NSWorkspace.setDefaultApplication` works from the sandbox (if not, the File Types tab shows the current default and explains how to change it in Finder's Get Info); that per-book data moves into the container, with a container migration so existing direct-download users keep their positions; and that SMB and iCloud opens, Open Recent and window restoration work under the sandbox.
+- Built 2 Dec 2026, alongside the DMG (docs/mac-app-store.md): `setDefaultApplication` does not work from the sandbox, so the File Types tab explains Finder's Get Info; `container-migration.plist` moves Application Support/Platen Reader and the settings in; SMB, iCloud, Open Recent and window restoration are still to check on a real upgrade.
 
 **Testing and performance**
 
