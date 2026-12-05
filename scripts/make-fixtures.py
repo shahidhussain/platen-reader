@@ -706,6 +706,18 @@ def main():
     ], doc_id="3F79BB7B435B05321651DAEFD374CDC6", sizes=[(612, 792), (900, 900), (612, 792), (420, 560)])
     made.append(p)
 
+    # A wide page (a spread printed as one page, as picture books are) and
+    # then a tall one: the turn between them is about the wide page's middle,
+    # and the tall page, taller on screen, must fade in round the leaf
+    # rather than appear at once (a recording, 5 Dec 2026).
+    p = os.path.join(OUT, "wide-then-tall.pdf")
+    text_pdf(p, "Wide Then Tall", [
+        ("WIDE THEN TALL", ["A wide page, a spread printed as one."], "Page 1"),
+        ("WIDE THEN TALL", ["A tall page after it."], "Page 2"),
+        ("WIDE THEN TALL", ["Another tall page."], "Page 3"),
+    ], doc_id="8D1E2F3A4B5C6D7E8F9A0B1C2D3E4F50", sizes=[(1200, 760), (600, 800), (600, 800)])
+    made.append(p)
+
     p = os.path.join(OUT, "square-pages.pdf")
     simple_pdf(p, "Square Book", ["Bears", "Hats"], doc_id="2C26B46B68FFC68FF99B453C1D304134", square=True)
     made.append(p)

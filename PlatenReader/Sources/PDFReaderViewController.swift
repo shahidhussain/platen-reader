@@ -51,6 +51,8 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     /// turn ends it), and when the last turn was asked for (quick turns are
     /// instant, as for books).
     private var pageTurn: PageTurnView?
+    /// The old pages fading out round the leaf during a turn (`curl`).
+    private var turnFade: NSView?
     private var turnGeneration = 0
     private var lastTurnRequest: TimeInterval = 0
 
@@ -542,6 +544,8 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
             previous.removeFromSuperview()
             pageTurn = nil
         }
+        turnFade?.removeFromSuperview()
+        turnFade = nil
         guard !rapid, let before = pagesPicture() else {
             log.debug("pdf page turn: no curl (rapid \(rapid))")
             return turnInstantly(turn)
@@ -561,14 +565,26 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         }
         overlay.cover(with: cover)
         pageTurn = overlay
+        // The old pages and their light, over the whole PDF view, under the
+        // leaf: where the new pages are larger than the old (a tall page
+        // after a wide spread), they would otherwise appear round the old
+        // ones the moment the turn began. They fade in instead, over the
+        // turn, as this fades out (a recording, 5 Dec 2026).
+        let fade = NSView(frame: pdfView.frame)
+        fade.wantsLayer = true
+        fade.layer?.contents = before
+        fade.layer?.contentsGravity = .resize
+        view.addSubview(fade, positioned: .below, relativeTo: overlay)
+        turnFade = fade
         let generation = turnGeneration
         turnInstantly(turn)
         // PDFKit draws the new pages on its next pass.
         DispatchQueue.main.async { [weak self, weak overlay] in
             guard let self, let overlay else { return }
-            let remove = { [weak self, weak overlay] in
+            let remove = { [weak self, weak overlay, weak fade] in
                 overlay?.removeFromSuperview()
                 if self?.pageTurn === overlay { self?.pageTurn = nil }
+                fade?.removeFromSuperview()
             }
             // At the end the leaf does not vanish in one frame: it stays a
             // moment, then fades over the live pages (the same pages, so the
@@ -594,6 +610,16 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
             log.debug("pdf page turn: curl (\(start.spread ? "about a spine" : "one page", privacy: .public)) in \(String(describing: start.frame), privacy: .public), pages \(String(describing: rectsBefore), privacy: .public)")
             overlay.run(before: a, after: b, direction: turn.isForward ? .towardLeft : .towardRight,
                         twoPages: start.spread, completion: settle)
+            if let fade = self.turnFade {
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = PageTurnView.duration(twoPages: start.spread)
+                    context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    fade.animator().alphaValue = 0
+                }, completionHandler: { [weak self, weak fade] in
+                    fade?.removeFromSuperview()
+                    if self?.turnFade === fade { self?.turnFade = nil }
+                })
+            }
         }
     }
 
