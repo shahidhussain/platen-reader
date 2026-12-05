@@ -86,7 +86,10 @@ def cases():
                 # A glow made from the dark page lingered as grey shading at
                 # the sides after switching to Light (0.8.22).
                 state("dark-to-light", ["@theme:light"], ["edges_plain"], settle=True),
-                state("sepia-controls", ["@theme:sepia", "@controls:show"], ["bands_legible", "bands:bottom=on"],
+                # No bands since 1.0.49: the page turns see-through under the
+                # bars over its glow (ReaderBaseViewController, "The controls'
+                # backdrop"); bands_legible still checks the bars read.
+                state("sepia-controls", ["@theme:sepia", "@controls:show"], ["bands_legible", "bands:bottom=off"],
                       settle=True),
                 state("scroll-dark-controls", ["@layout:scroll", "@theme:dark"], ["bands_legible", "page_drawn"],
                       settle=True),

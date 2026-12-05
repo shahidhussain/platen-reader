@@ -98,6 +98,9 @@ class ReaderBaseViewController: UIViewController {
             backdropGlow.alpha = 0
             root.insertSubview(backdropGlow, belowSubview: page)
             chrome.onBackdrop = { [weak self] visible in self?.controlsBackdrop(visible) }
+            // No bands behind the bars, from the first showing (`checkBands`).
+            state.topBandOpacity = 0
+            state.bottomBandOpacity = 0
         }
 
         // The page's colour over the page until its first page is drawn,
@@ -358,6 +361,7 @@ class ReaderBaseViewController: UIViewController {
         super.viewDidLayoutSubviews()
         // The controls' margins follow the screen's shape (ReaderChrome).
         chrome?.updateEdges(in: view)
+        layoutBackdropMask()
     }
 
     #if DEBUG
@@ -527,6 +531,7 @@ class ReaderBaseViewController: UIViewController {
         pressCover?.backgroundColor = theme.uiBackground
         state.pageColour = theme.background
         overrideUserInterfaceStyle = theme.interfaceStyle
+        refreshBackdropForTheme()
         setNeedsStatusBarAppearanceUpdate()
     }
 
@@ -552,6 +557,13 @@ class ReaderBaseViewController: UIViewController {
     }
 
     private func checkBands() {
+        // With the backdrop (the page see-through under the bars, over its
+        // glow), the bars need no bands of their own.
+        if backdropPage != nil {
+            if state.topBandOpacity != 0 { state.topBandOpacity = 0 }
+            if state.bottomBandOpacity != 0 { state.bottomBandOpacity = 0 }
+            return
+        }
         guard let chrome, view.bounds.width > 0 else { return }
         let bounds = view.bounds
         // Where the controls' text and buttons are: the top bar from below
@@ -626,22 +638,34 @@ class ReaderBaseViewController: UIViewController {
 
     // MARK: - The controls' backdrop
 
-    /// Behind the controls, the same light as ambient light: when they come
-    /// up, the page fades back to `backdropPageOpacity` and a glow of its
-    /// own colours, filling the screen, shows through it. The controls then
-    /// always sit on that one calm surface, whatever the page and whether
-    /// or not Ambient Light is on; when they go, the page comes back to
-    /// full strength. (The reader's idea, 5 Dec 2026, shipped straight to
-    /// TestFlight to judge on a device.)
+    /// Behind the controls, the same light as ambient light. Three layers,
+    /// bottom to top: the glow (the page's own colours), the page, the
+    /// controls. When the controls come up, the page turns see-through
+    /// only in the strips where the top and bottom bars sit, fading back to
+    /// solid towards the middle, so there the glow shows through and the
+    /// bars sit on it; the rest of the page is untouched. When they go, the
+    /// page is solid again. (The reader's design, 5 Dec 2026: the first try
+    /// faded the whole page, which was not it.)
     ///
-    /// The page fades only part of the way, so the reader still sees where
-    /// they are while they look at the page number. On a page of plain text
-    /// the glow is close to the theme's own colour, so there it reads as
-    /// the text dimming; on covers, pictures and PDFs it is their colours.
-    static let backdropPageOpacity: CGFloat = 0.4
+    /// This replaces the bands of the page's colour behind the bars
+    /// (`checkBands` no longer shows them). On a page of plain text the
+    /// glow is close to the theme's own colour, so the strips look much as
+    /// the bands did; on covers, pictures and PDFs they take the page's
+    /// colours.
+    ///
+    /// How much of the page shows right under the bars' text: none. The page
+    /// is translucent in the fade between (`backdropFade`), so it is seen
+    /// to go on under the bars, and gone where their text is. At 0.15, and
+    /// even 0.06, the last line of the page's large type still caught the
+    /// eye behind the small location line (Simulator, 5 Dec 2026).
+    static let backdropEdgeOpacity: CGFloat = 0
+    /// How far the page takes to come back to solid past each bar's
+    /// controls, in points.
+    static let backdropFade: CGFloat = 56
 
-    /// The view that fades: the page and everything drawn with it (nil: no
-    /// backdrop). Each reader gives its page area.
+    /// The view whose edges turn see-through: the page and everything drawn
+    /// with it (nil: no backdrop, and the bands as before). Each reader gives
+    /// its page area, which fills the reader's view.
     var backdropPage: UIView? { nil }
 
     /// Makes the glow of the page on screen, unmasked (it fills the
@@ -649,9 +673,40 @@ class ReaderBaseViewController: UIViewController {
     func makeBackdropGlow(_ done: @escaping (UIImage?) -> Void) { done(nil) }
 
     private let backdropGlow = UIImageView()
+    /// The page's mask while the controls are up: solid in the middle,
+    /// see-through under the bars.
+    private let backdropMask = CAGradientLayer()
+    /// The glow's mask, the other way round: the glow only in the strips.
+    /// With Ambient Light on, a book's paper colour is the reader's own
+    /// background, below the glow (the page itself is see-through), so a
+    /// glow filling the screen covered the paper everywhere: in Light, a
+    /// dark glow over the whole page (Simulator, 5 Dec 2026).
+    private let backdropGlowMask = CAGradientLayer()
     /// Counts showings, so a glow made for controls already gone (or shown
     /// again since) is dropped.
     private var backdropShowing = 0
+    private var backdropShown = false
+    /// The theme the glow was last made in (its background colour).
+    private var backdropTheme: String?
+
+    /// The mask's stops for the bars where they are now: the opacity down
+    /// the page, from the top.
+    private func backdropStops(height: CGFloat) -> (colours: [CGColor], locations: [NSNumber]) {
+        let edge = UIColor.black.withAlphaComponent(Self.backdropEdgeOpacity).cgColor
+        let solid = UIColor.black.cgColor
+        guard let chrome, height > 0 else { return ([solid, solid], [0, 1]) }
+        // Where the top bar's controls end, and the bottom bar's begin
+        // (each bar's own band fade, which it no longer shows, left out).
+        // Each strip reaches a little past the bars' text (`clearance`):
+        // a line of the page just beside it fights with it as much as one
+        // under it.
+        let clearance: CGFloat = 16
+        let top = min(chrome.headerBottom + clearance, height / 2)
+        let bottom = max(chrome.bottom.view.frame.minY + 24 - clearance, height / 2)
+        let fade = Self.backdropFade
+        let stops: [CGFloat] = [0, top, min(top + fade, height / 2), max(bottom - fade, height / 2), bottom, height]
+        return ([edge, edge, solid, solid, edge, edge], stops.map { NSNumber(value: Double($0 / height)) })
+    }
 
     private func controlsBackdrop(_ visible: Bool) {
         guard let page = backdropPage else { return }
@@ -659,9 +714,15 @@ class ReaderBaseViewController: UIViewController {
         let showing = backdropShowing
         let duration: TimeInterval = UIAccessibility.isReduceMotionEnabled ? 0 : 0.25
         guard visible else {
-            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            guard backdropShown else { return }
+            backdropShown = false
+            // Back to solid, then no mask at all.
+            let solid = UIColor.black.cgColor
+            animateBackdropMask(to: Array(repeating: solid, count: backdropMask.colors?.count ?? 2), duration: duration) {
+                [weak self, weak page] in
+                guard let self, !self.backdropShown else { return }
+                page?.layer.mask = nil
                 self.backdropGlow.alpha = 0
-                page.alpha = 1
             }
             return
         }
@@ -669,13 +730,75 @@ class ReaderBaseViewController: UIViewController {
             guard let self, showing == self.backdropShowing, self.chrome.isVisible else { return }
             self.backdropGlow.image = glow
             // No glow (none could be made): the theme's own colour shows
-            // through instead, so the page still steps back.
+            // through instead.
             self.backdropGlow.backgroundColor = self.currentTheme.uiBackground
-            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
-                self.backdropGlow.alpha = 1
-                page.alpha = Self.backdropPageOpacity
+            self.backdropGlow.alpha = 1
+            let stops = self.backdropStops(height: page.bounds.height)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            self.backdropGlowMask.frame = self.backdropGlow.bounds
+            self.backdropGlowMask.locations = stops.locations
+            self.backdropGlowMask.colors = Self.inverse(stops.colours)
+            self.backdropGlow.layer.mask = self.backdropGlowMask
+            self.backdropMask.frame = page.bounds
+            if !self.backdropShown || page.layer.mask == nil {
+                // From solid everywhere, with the stops where they will be.
+                self.backdropMask.colors = Array(repeating: UIColor.black.cgColor, count: stops.colours.count)
             }
+            self.backdropMask.locations = stops.locations
+            page.layer.mask = self.backdropMask
+            CATransaction.commit()
+            self.backdropShown = true
+            self.animateBackdropMask(to: stops.colours, duration: duration, done: nil)
         }
+    }
+
+    /// The glow's mask from the page's: where the page shows, the glow does
+    /// not, and the other way round.
+    private static func inverse(_ colours: [CGColor]) -> [CGColor] {
+        colours.map { UIColor.black.withAlphaComponent(1 - $0.alpha).cgColor }
+    }
+
+    /// The theme changed with the controls up: a new glow, once the page has
+    /// been drawn in the new colours (the old one is of the old colours).
+    private func refreshBackdropForTheme() {
+        // applyTheme runs for every setting: only a new theme counts here.
+        let theme = currentTheme.background
+        defer { backdropTheme = theme }
+        guard backdropShown, backdropTheme != nil, backdropTheme != theme else { return }
+        backdropGlow.image = nil
+        backdropGlow.backgroundColor = currentTheme.uiBackground
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self, self.backdropShown, self.chrome.isVisible else { return }
+            self.controlsBackdrop(true)
+        }
+    }
+
+    private func animateBackdropMask(to colours: [CGColor], duration: TimeInterval, done: (() -> Void)?) {
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(done)
+        let animation = CABasicAnimation(keyPath: "colors")
+        animation.fromValue = backdropMask.presentation()?.colors ?? backdropMask.colors
+        animation.toValue = colours
+        animation.duration = duration
+        animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        backdropMask.colors = colours
+        backdropMask.add(animation, forKey: "colors")
+        CATransaction.commit()
+    }
+
+    /// The window changed size with the controls up: the strips follow the
+    /// bars.
+    private func layoutBackdropMask() {
+        guard backdropShown, let page = backdropPage, page.layer.mask === backdropMask else { return }
+        let stops = backdropStops(height: page.bounds.height)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        backdropMask.frame = page.bounds
+        backdropMask.locations = stops.locations
+        backdropGlowMask.frame = backdropGlow.bounds
+        backdropGlowMask.locations = stops.locations
+        CATransaction.commit()
     }
 
     // MARK: - Bands over the ambient glow
