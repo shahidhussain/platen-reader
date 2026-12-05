@@ -33,6 +33,10 @@ final class ReaderChrome {
 
     /// Called after the overlay is shown or hidden.
     var onVisibilityChanged: ((Bool) -> Void)?
+    /// Called as the overlay is shown or hidden, for the backdrop behind it
+    /// (ReaderBaseViewController's `controlsBackdrop`). Separate from
+    /// `onVisibilityChanged`, which each reader sets for itself.
+    var onBackdrop: ((Bool) -> Void)?
 
     /// - Parameter sidebarClosed: called when the contents popover closes
     ///   (the reader clears search highlights).
@@ -194,6 +198,7 @@ final class ReaderChrome {
             views.forEach { $0.isHidden = !self.isVisible }
         })
         owner?.setNeedsUpdateOfHomeIndicatorAutoHidden()
+        onBackdrop?(visible)
         onVisibilityChanged?(visible)
         if visible { restartHideTimer() } else { hideTimer?.invalidate() }
     }

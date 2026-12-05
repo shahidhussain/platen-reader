@@ -511,6 +511,21 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
         }
     }
 
+    // The controls' backdrop (ReaderBaseViewController): the page area fades
+    // over the glow of the page, made as ambient light's is.
+    override var backdropPage: UIView? { pageArea }
+
+    override func makeBackdropGlow(_ done: @escaping (UIImage?) -> Void) {
+        guard session.hasRendered else { return done(nil) }
+        let config = WKSnapshotConfiguration()
+        config.snapshotWidth = 48
+        let theme = currentTheme.uiBackground
+        glowSource(config) { image in
+            guard let image else { return done(nil) }
+            PDFAmbientBackground.make(from: image, theme: theme, done: done)
+        }
+    }
+
     /// Behind the controls: the page with its picture and the glow.
     override func backdropSnapshot(width: CGFloat, done: @escaping (UIImage?) -> Void) {
         guard session.hasRendered else { return done(nil) }

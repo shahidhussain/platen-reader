@@ -1144,6 +1144,20 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
     // MARK: - Theme
 
     /// Behind the controls: the glow and the pages, drawn small.
+    // The controls' backdrop (ReaderBaseViewController): the page area fades
+    // over the glow of the pages on screen, ambient light's own when it is
+    // on, made the same way when it is off.
+    override var backdropPage: UIView? { pageArea }
+
+    override func makeBackdropGlow(_ done: @escaping (UIImage?) -> Void) {
+        // With Invert Colours the glow of the pages' own colours would not
+        // match the inverted page: the theme's colour shows through instead.
+        guard !settings.invertPDF, let document = pdfView.document else { return done(nil) }
+        if !ambient.isHidden, let glow = ambient.image { return done(glow) }
+        let pages = visiblePages.compactMap { document.page(at: $0) }
+        PDFAmbientBackground.make(for: pages, theme: currentTheme.uiBackground, done: done)
+    }
+
     override func backdropSnapshot(width: CGFloat, done: @escaping (UIImage?) -> Void) {
         let bounds = view.bounds
         guard bounds.width > 0 else { return done(nil) }

@@ -87,6 +87,19 @@ class ReaderBaseViewController: UIViewController {
         chrome.install(in: root)
         self.chrome = chrome
 
+        // The glow behind the controls (`controlsBackdrop`): under the page,
+        // over the ambient light, unseen until the controls come up.
+        if let page = backdropPage {
+            backdropGlow.frame = root.bounds
+            backdropGlow.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            backdropGlow.contentMode = .scaleToFill
+            backdropGlow.isUserInteractionEnabled = false
+            backdropGlow.isAccessibilityElement = false
+            backdropGlow.alpha = 0
+            root.insertSubview(backdropGlow, belowSubview: page)
+            chrome.onBackdrop = { [weak self] visible in self?.controlsBackdrop(visible) }
+        }
+
         // The page's colour over the page until its first page is drawn,
         // and pressed into place (PlatenPress.swift): under the controls,
         // the loading bar and the spinner.
@@ -608,6 +621,60 @@ class ReaderBaseViewController: UIViewController {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return stride(from: 0, to: bytes.count, by: 4).map {
             GlowBand.RGB(r: Double(bytes[$0]) / 255, g: Double(bytes[$0 + 1]) / 255, b: Double(bytes[$0 + 2]) / 255)
+        }
+    }
+
+    // MARK: - The controls' backdrop
+
+    /// Behind the controls, the same light as ambient light: when they come
+    /// up, the page fades back to `backdropPageOpacity` and a glow of its
+    /// own colours, filling the screen, shows through it. The controls then
+    /// always sit on that one calm surface, whatever the page and whether
+    /// or not Ambient Light is on; when they go, the page comes back to
+    /// full strength. (The reader's idea, 5 Dec 2026, shipped straight to
+    /// TestFlight to judge on a device.)
+    ///
+    /// The page fades only part of the way, so the reader still sees where
+    /// they are while they look at the page number. On a page of plain text
+    /// the glow is close to the theme's own colour, so there it reads as
+    /// the text dimming; on covers, pictures and PDFs it is their colours.
+    static let backdropPageOpacity: CGFloat = 0.4
+
+    /// The view that fades: the page and everything drawn with it (nil: no
+    /// backdrop). Each reader gives its page area.
+    var backdropPage: UIView? { nil }
+
+    /// Makes the glow of the page on screen, unmasked (it fills the
+    /// screen), and hands it back on the main thread; nil if there is none.
+    func makeBackdropGlow(_ done: @escaping (UIImage?) -> Void) { done(nil) }
+
+    private let backdropGlow = UIImageView()
+    /// Counts showings, so a glow made for controls already gone (or shown
+    /// again since) is dropped.
+    private var backdropShowing = 0
+
+    private func controlsBackdrop(_ visible: Bool) {
+        guard let page = backdropPage else { return }
+        backdropShowing += 1
+        let showing = backdropShowing
+        let duration: TimeInterval = UIAccessibility.isReduceMotionEnabled ? 0 : 0.25
+        guard visible else {
+            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                self.backdropGlow.alpha = 0
+                page.alpha = 1
+            }
+            return
+        }
+        makeBackdropGlow { [weak self] glow in
+            guard let self, showing == self.backdropShowing, self.chrome.isVisible else { return }
+            self.backdropGlow.image = glow
+            // No glow (none could be made): the theme's own colour shows
+            // through instead, so the page still steps back.
+            self.backdropGlow.backgroundColor = self.currentTheme.uiBackground
+            UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                self.backdropGlow.alpha = 1
+                page.alpha = Self.backdropPageOpacity
+            }
         }
     }
 
