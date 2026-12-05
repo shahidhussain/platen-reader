@@ -38,8 +38,16 @@ final class PageTurnView: NSView {
         // Layer-hosting: we manage the layer tree ourselves.
         layer = container
         wantsLayer = true
-        container.masksToBounds = true
+        // Not clipped to the page: as a real leaf lifts, its outer corners
+        // come towards the reader and stand above and below the flat page
+        // (the perspective draws them larger). Clipped, the leaf stayed
+        // inside the page's outline the whole way over, which looked flat
+        // (a recording, 5 Dec 2026).
+        container.masksToBounds = false
     }
+
+    /// How long a turn takes: a spread's bending leaf, or one page.
+    static func duration(twoPages: Bool) -> TimeInterval { twoPages ? 0.5 : 0.2 }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -108,7 +116,7 @@ final class PageTurnView: NSView {
         CATransaction.commit()
 
         // Timing: both halves together take about a quarter of a second.
-        let half: CFTimeInterval = (front != nil && back != nil) ? 0.12 : 0.2
+        let half: CFTimeInterval = (front != nil && back != nil) ? 0.12 : Self.duration(twoPages: false)
         let now = CACurrentMediaTime()
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in self?.finish() }
@@ -146,16 +154,18 @@ final class PageTurnView: NSView {
         // +1: the leaf lies to the right of the spine (turning forward);
         // -1: to the left (turning back).
         let side: CGFloat = forward ? 1 : -1
-        let duration: CFTimeInterval = 0.5
+        let duration = Self.duration(twoPages: true)
         let samples = 60
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         container.sublayers = nil
         // Gentle perspective: the eye is well back from the page, so the
-        // lifted leaf does not balloon towards the reader.
+        // lifted leaf does not balloon towards the reader, yet near enough
+        // that the leaf's outer edge, upright, stands about a fifth taller
+        // than the page, its corners above and below it.
         var perspective = CATransform3DIdentity
-        perspective.m34 = -1 / (width * 3.2)
+        perspective.m34 = -1 / (width * 2.8)
         container.sublayerTransform = perspective
 
         // The page the leaf will land on stays as it was (from snapshot A)
