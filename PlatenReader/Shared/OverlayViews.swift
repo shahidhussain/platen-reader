@@ -237,18 +237,16 @@ struct OverlayBar: View {
     private var wholeBar: some View {
         VStack(spacing: 10) {
             locationRow
-            // Contents and Bookmark together on the left, the page buttons
-            // and slider, Layout and Aa; read aloud last, a little apart
-            // (it is a different kind of thing: listening, not reading).
+            // Home, Contents and Bookmark on the left, the page buttons and
+            // slider, Layout, Aa and read aloud: all evenly spaced (Home and
+            // read aloud were set a little apart, which looked uneven; the
+            // reader's call, 5 Dec 2026).
             HStack(spacing: 18) {
-                // Home first, a little apart: it leaves the book rather than
-                // acting on it.
                 if let showHome = actions.showHome {
                     Button(action: showHome) {
                         Label(String(localized: "Home"), systemImage: "house")
                     }
                     .help(String(localized: "Home (⇧⌘H)"))
-                    .padding(.trailing, 10)
                 }
                 contentsButton
                 bookmarkButton
@@ -259,7 +257,6 @@ struct OverlayBar: View {
                 typographyButton
                 if let readAloud = actions.readAloud {
                     ReadAloudButton(phase: state.readAloud, actions: readAloud)
-                        .padding(.leading, 10)
                 }
             }
             // The symbols a step larger than the system's default, of one
