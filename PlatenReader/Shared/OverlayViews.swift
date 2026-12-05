@@ -12,6 +12,11 @@ struct OverlayActions {
     /// The speaker button's actions, on the Mac's bar (iOS has the speaker
     /// in its top bar); nil where the reader cannot read aloud.
     var readAloud: ReadAloudButtonActions? = nil
+    /// Brings Home (the books) forward, from the Mac's bar; nil on iOS,
+    /// whose top bar has Close instead. The book stays open in its window:
+    /// a reader who did not know to close the window (or that Window ›
+    /// Home exists) still has an obvious way back to their books.
+    var showHome: (() -> Void)? = nil
     /// Called whenever the user interacts, so the overlay does not auto-hide
     /// while it is being used.
     var interacted: () -> Void
@@ -236,6 +241,15 @@ struct OverlayBar: View {
             // and slider, Layout and Aa; read aloud last, a little apart
             // (it is a different kind of thing: listening, not reading).
             HStack(spacing: 18) {
+                // Home first, a little apart: it leaves the book rather than
+                // acting on it.
+                if let showHome = actions.showHome {
+                    Button(action: showHome) {
+                        Label(String(localized: "Home"), systemImage: "house")
+                    }
+                    .help(String(localized: "Home (⇧⌘H)"))
+                    .padding(.trailing, 10)
+                }
                 contentsButton
                 bookmarkButton
                 previousButton

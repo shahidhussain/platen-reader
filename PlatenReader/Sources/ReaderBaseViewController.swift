@@ -72,6 +72,7 @@ class ReaderBaseViewController: NSViewController, NSMenuItemValidation {
         var actions = OverlayActions(commands: commands,
                                      toggleContents: { [weak self] in self?.toggleContents(nil) },
                                      interacted: { [weak self] in self?.chrome.restartHideTimer() })
+        actions.showHome = { HomeWindowController.shared.show() }
         if offersReadAloud {
             actions.readAloud = ReadAloudButtonActions(tap: { [weak self] in self?.readAloudStarter.toggle() },
                                                        stop: { [weak self] in self?.readAloudStarter.stop() })
