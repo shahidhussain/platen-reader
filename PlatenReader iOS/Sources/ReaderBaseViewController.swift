@@ -454,6 +454,26 @@ class ReaderBaseViewController: UIViewController {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? image.pngData()?.write(to: folder.appendingPathComponent("\(name).png"))
             log.notice("shot: \(name, privacy: .public)")
+        } else if step.hasPrefix("@turnshots:") {
+            // "@turnshots:<turn>:<name>" ("@turnshots:prev:back"): turns
+            // the page and takes a picture of the window every 50 ms for
+            // 0.7 s, as "@shot" does (<name>-00.png…): a turn frame by
+            // frame, such as how the controls' backdrop looks while it turns.
+            let parts = step.dropFirst(11).split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let turn = PageTurn(rawValue: parts[0]) else { return }
+            let name = parts[1]
+            commands.turn(turn)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("shots", isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for k in 0..<14 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05 * Double(k)) { [weak self] in
+                    guard let window = self?.view.window else { return }
+                    let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+                        window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+                    }
+                    try? image.pngData()?.write(to: folder.appendingPathComponent(String(format: "%@-%02d.png", name, k)))
+                }
+            }
         } else if step == "@newwindow" {
             // "@newwindow": opens this book in a new window, as "Open in New
             // Window" does (iPad; BookWindows).
@@ -664,8 +684,8 @@ class ReaderBaseViewController: UIViewController {
     static let backdropFade: CGFloat = 56
 
     /// The view whose edges turn see-through: the page and everything drawn
-    /// with it (nil: no backdrop, and the bands as before). Each reader gives
-    /// its page area, which fills the reader's view.
+    /// with it, page turns included (nil: no backdrop, and the bands as
+    /// before). Each reader gives its page holder, which fills its view.
     var backdropPage: UIView? { nil }
 
     /// Makes the glow of the page on screen, unmasked (it fills the
@@ -751,6 +771,28 @@ class ReaderBaseViewController: UIViewController {
             self.backdropShown = true
             self.animateBackdropMask(to: stops.colours, duration: duration, done: nil)
         }
+    }
+
+    private var backdropRefresh: DispatchWorkItem?
+
+    /// The page changed (a turn, a jump) with the controls up: the strips
+    /// take the new page's glow, faded in, once it has settled (turns come
+    /// in runs). Each reader calls this when the page moves.
+    func backdropPageChanged() {
+        guard backdropShown else { return }
+        backdropRefresh?.cancel()
+        let showing = backdropShowing
+        let work = DispatchWorkItem { [weak self] in
+            self?.makeBackdropGlow { [weak self] glow in
+                guard let self, let glow, self.backdropShown, showing == self.backdropShowing else { return }
+                UIView.transition(with: self.backdropGlow, duration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.3,
+                                  options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                    self.backdropGlow.image = glow
+                }
+            }
+        }
+        backdropRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
     /// The glow's mask from the page's: where the page shows, the glow does

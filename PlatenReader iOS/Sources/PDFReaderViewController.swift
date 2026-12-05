@@ -64,6 +64,12 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
     /// change after it. The ambient background stays behind, and fades from
     /// one page's to the next in step with the slide (AmbientGlowView).
     private var pageArea: UIView!
+    /// What the controls' backdrop masks (ReaderBaseViewController): the
+    /// page area and, beside it, whatever a page turn draws (PageTurnAnimator
+    /// puts its views next to the page view, in this). Masking the page area
+    /// alone left a turn's pictures solid, so the whole page flashed back to
+    /// solid while it turned under the controls (reader's report, 5 Dec 2026).
+    private var pageHolder: UIView!
     /// Invert Colours: white, laid over the pages with a difference blend,
     /// which turns every colour beneath it into its opposite (white paper
     /// dark, black text light). The background behind the pages is set to
@@ -131,9 +137,12 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
         ambient.glowChanged = { [weak self] glow in self?.glowChanged(glow) }
         ambient.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(ambient)
+        pageHolder = UIView(frame: root.bounds)
+        pageHolder.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.addSubview(pageHolder)
         pageArea = UIView()
         pageArea.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(pageArea)
+        pageHolder.addSubview(pageArea)
 
         pdfView = PDFView()
         pdfView.translatesAutoresizingMaskIntoConstraints = false
@@ -197,7 +206,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
         configurePageTurner()
 
         var constraints: [NSLayoutConstraint] = []
-        for (inner, outer) in [(pageArea!, root), (ambient!, root), (pdfView!, pageArea!), (inverter!, pageArea!)] as [(UIView, UIView)] {
+        for (inner, outer) in [(pageArea!, pageHolder!), (ambient!, root), (pdfView!, pageArea!), (inverter!, pageArea!)] as [(UIView, UIView)] {
             constraints += [
                 inner.leadingAnchor.constraint(equalTo: outer.leadingAnchor),
                 inner.trailingAnchor.constraint(equalTo: outer.trailingAnchor),
@@ -1147,7 +1156,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
     // The controls' backdrop (ReaderBaseViewController): the page area fades
     // over the glow of the pages on screen, ambient light's own when it is
     // on, made the same way when it is off.
-    override var backdropPage: UIView? { pageArea }
+    override var backdropPage: UIView? { pageHolder }
 
     override func makeBackdropGlow(_ done: @escaping (UIImage?) -> Void) {
         // With Invert Colours the glow of the pages' own colours would not
@@ -1200,6 +1209,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
     private func updateAmbient(fade: Bool = false) {
         // New pages or a new glow: do the controls need bands?
         scheduleBandCheck()
+        backdropPageChanged()
         // Off (Aa > Ambient Light): the theme's plain colour shows through.
         // Also off with Invert Colours: the glow is of the page's own colours,
         // which would not match the inverted page.

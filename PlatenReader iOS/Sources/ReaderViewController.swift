@@ -42,6 +42,12 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
     override var pageView: UIView { webView }
     /// The page view and the native picture together (what page turns move).
     private(set) var pageArea: UIView!
+    /// What the controls' backdrop masks (ReaderBaseViewController): the
+    /// page area and, beside it, whatever a page turn draws (PageTurnAnimator
+    /// puts its views next to the page view, in this). Masking the page area
+    /// alone left a turn's pictures solid, so the whole page flashed back to
+    /// solid while it turned under the controls (reader's report, 5 Dec 2026).
+    private var pageHolder: UIView!
     /// A page that is just one picture, shown as large as the screen
     /// allows, touching its sides or its top and bottom, with no bars.
     private(set) var lonePictureView: UIImageView!
@@ -106,9 +112,12 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
         ambient.glowChanged = { [weak self] glow in self?.glowChanged(glow) }
         ambient.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(ambient)
+        pageHolder = UIView(frame: root.bounds)
+        pageHolder.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        root.addSubview(pageHolder)
         pageArea = UIView()
         pageArea.translatesAutoresizingMaskIntoConstraints = false
-        root.addSubview(pageArea)
+        pageHolder.addSubview(pageArea)
         pageArea.addSubview(webView)
         lonePictureView = UIImageView()
         lonePictureView.translatesAutoresizingMaskIntoConstraints = false
@@ -153,10 +162,10 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
             ambient.trailingAnchor.constraint(equalTo: root.trailingAnchor),
             ambient.topAnchor.constraint(equalTo: root.topAnchor),
             ambient.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            pageArea.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            pageArea.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            pageArea.topAnchor.constraint(equalTo: root.topAnchor),
-            pageArea.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            pageArea.leadingAnchor.constraint(equalTo: pageHolder.leadingAnchor),
+            pageArea.trailingAnchor.constraint(equalTo: pageHolder.trailingAnchor),
+            pageArea.topAnchor.constraint(equalTo: pageHolder.topAnchor),
+            pageArea.bottomAnchor.constraint(equalTo: pageHolder.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: pageArea.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: pageArea.trailingAnchor),
             webView.topAnchor.constraint(equalTo: pageArea.topAnchor),
@@ -513,7 +522,7 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
 
     // The controls' backdrop (ReaderBaseViewController): the page area fades
     // over the glow of the page, made as ambient light's is.
-    override var backdropPage: UIView? { pageArea }
+    override var backdropPage: UIView? { pageHolder }
 
     override func makeBackdropGlow(_ done: @escaping (UIImage?) -> Void) {
         guard session.hasRendered else { return done(nil) }
@@ -599,6 +608,7 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
     func updateAmbient() {
         // The page has moved or changed: do the controls need bands?
         scheduleBandCheck()
+        backdropPageChanged()
         ambient.isHidden = !usesAmbientLight
         updateLonePictureBackground()
         updateAmbientMask()
