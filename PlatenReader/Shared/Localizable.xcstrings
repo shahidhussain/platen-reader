@@ -47,6 +47,9 @@
     "%lld results" : {
 
     },
+    "Continue" : {
+      "comment" : "Goes to the place read on another device."
+    },
     "⌘1 one page, ⌘2 two pages, ⌘3 scroll" : {
 
     },
@@ -91,6 +94,9 @@
     },
     "Ambient Light" : {
 
+    },
+    "another device" : {
+      "comment" : "Stands in for a device's name when it has none: \"Continue from another device at 62%?\""
     },
     "Appearance" : {
 
@@ -247,6 +253,9 @@
     },
     "Contents, Bookmarks and Search (⌘T)" : {
 
+    },
+    "Continue from %@ at %@?" : {
+      "comment" : "The question when a book was read further on another device: the device's name (\"iPhone\", or a Mac's name), then how far through the book (\"62%\")."
     },
     "Copied" : {
 
@@ -439,6 +448,9 @@
     },
     "Hyphenate Text" : {
 
+    },
+    "iCloud" : {
+      "comment" : "Settings section heading."
     },
     "iCloud Drive" : {
 
@@ -762,6 +774,12 @@
     "Read Aloud’s natural voice is powered by Kokoro, an open-weight text-to-speech model created by hexgrad and released under the Apache 2.0 licence. All speech is generated on your device." : {
 
     },
+    "Read there %@. Stay keeps your place here." : {
+      "comment" : "Under \"Continue from iPhone at 62%?\". The argument says when, relative to now (\"2 hours ago\", \"yesterday\")."
+    },
+    "Read there a moment ago. Stay keeps your place here." : {
+
+    },
     "Read with Apple Voice" : {
 
     },
@@ -945,10 +963,16 @@
     "Start of document" : {
 
     },
+    "Stay" : {
+      "comment" : "Keeps the reader's place on this device, declining the place read on another device."
+    },
     "Stop Reading" : {
 
     },
     "Stored" : {
+
+    },
+    "Sync Reading Position with iCloud" : {
 
     },
     "Tap to go back to the page." : {
@@ -1118,6 +1142,9 @@
 
     },
     "Your mail app shows the email before it is sent." : {
+
+    },
+    "Your place in each book is kept in step between your devices signed in to the same iCloud account. Nothing else is shared." : {
 
     },
     "Zoom" : {

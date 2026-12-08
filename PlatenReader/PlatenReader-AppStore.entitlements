@@ -11,7 +11,11 @@
        keep working after a restart (security-scoped bookmarks, Recents.swift).
      - network.client: only for the one-time download of read aloud's natural
        voice, when the reader agrees to it (docs/read-aloud.md). Books still
-       cannot load anything remote: the CSP and the content rule list stop it. -->
+       cannot load anything remote: the CSP and the content rule list stop it.
+     - ubiquity-kvstore-identifier: iCloud key-value storage, only for the
+       reading position shared with the reader's other devices
+       (Shared/PositionSync.swift). The same store as the iOS app's and the
+       download build's (team ID + the shared bundle ID). -->
 <plist version="1.0">
 <dict>
 	<key>com.apple.security.app-sandbox</key>
@@ -22,5 +26,7 @@
 	<true/>
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
 </dict>
 </plist>

@@ -152,6 +152,13 @@ class ReaderBaseViewController: UIViewController {
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
             .sink { [weak self] _ in self?.savePositionNow() }
             .store(in: &cancellables)
+        // Stepping away (Control Centre, a call, the app switcher): the
+        // place is saved, and goes to iCloud (PositionSync), there too.
+        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+            .sink { [weak self] _ in self?.savePositionNow() }
+            .store(in: &cancellables)
+        // "Continue from Mac at 62%?" (ReaderBaseViewController+PositionOffer).
+        watchPositionOffers()
 
         // A loading bar and a line saying what is happening, if opening
         // takes more than a moment (so quick opens show nothing).

@@ -52,6 +52,12 @@ public struct BookRecord: Codable, Equatable, Sendable {
     /// window). Optional, so files written before PDFs existed still load.
     public var lastPage: Int?
     public var lastZoom: Double?
+    /// When the reader last moved to a new place in the book, and how far
+    /// through it that place is (0–1). Kept to weigh this device's place
+    /// against one read on another device (iCloud, PositionSync). Optional:
+    /// older files lack them.
+    public var lastRead: Date?
+    public var lastFraction: Double?
 
     public init(key: String, uniqueIdentifier: String?, fingerprint: String) {
         self.key = key

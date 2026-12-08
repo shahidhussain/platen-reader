@@ -359,13 +359,18 @@ private struct AdvancedSettingsView: View {
             }
             // Favourites kept elsewhere copied to this Mac (as on iOS).
             OfflineSettingsSection()
+            // Reading position shared with the reader's other devices.
+            PositionSyncSettingsSection()
             // The download build's updates (Sparkle; not in App Store builds).
             if Updates.shared.isAvailable { UpdatesSettingsSection() }
         }
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
         .confirmationDialog("Clear all reading positions and bookmarks?", isPresented: $confirmClear) {
-            Button("Clear", role: .destructive) { try? PositionStore.shared.removeAll() }
+            Button("Clear", role: .destructive) {
+                try? PositionStore.shared.removeAll()
+                PositionSync.shared.clear() // the places shared through iCloud too
+            }
         } message: {
             Text("Books will open at the beginning. This cannot be undone.")
         }

@@ -103,6 +103,10 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
         state.flow = settings.defaultFlow
     }
 
+    deinit {
+        if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
+    }
+
     // MARK: - Opening
 
     /// The web view configuration every reader uses: book files come through
@@ -174,11 +178,28 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
     /// identifier and a fingerprint, never their path, so a book keeps its
     /// place wherever it is opened from.
     private func loadRecord(for book: Book) {
-        var record = PositionStore.shared.load(key: book.key)
+        let saved = PositionStore.shared.load(key: book.key)
+        var record = saved
             ?? BookRecord(key: book.key, uniqueIdentifier: book.package?.uniqueIdentifier, fingerprint: book.fingerprint)
+        // The place read on another device (iCloud), weighed against this
+        // device's own before this opening is recorded: on a device that has
+        // never opened the book, start there; if it is newer and elsewhere,
+        // open here as before and ask (`state.positionOffer`).
+        let local = saved?.lastCFI.map {
+            LocalPosition(position: $0, fraction: saved?.lastFraction, time: saved?.lastRead ?? saved?.lastOpened)
+        }
+        switch PositionSync.shared.decision(forKey: book.key, local: local) {
+        case .jump(let cloud) where !cloud.position.hasPrefix("page:"):
+            record.lastCFI = cloud.position
+        case .offer(let cloud) where !cloud.position.hasPrefix("page:"):
+            state.positionOffer = cloud
+        default:
+            break
+        }
         record.lastKnownPath = url.path
         record.lastOpened = Date()
         self.record = record
+        watchForOtherDevices()
         state.bookmarks = record.bookmarks
         // The reading mode is the same for every book (the setting, taken
         // in init); fixed-layout books always show pages.
@@ -257,6 +278,52 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
     func savePositionNow() {
         guard let record else { return }
         PositionStore.shared.saveNow(record)
+        // The window is closing or the app stepping back: the place goes to
+        // iCloud now, if it was waiting.
+        PositionSync.shared.flush(key: record.key)
+    }
+
+    // MARK: - The place on other devices (PositionSync)
+
+    /// The book's first place on screen, as a fraction, to tell a real
+    /// move from the opening itself.
+    private var openingFraction: Double?
+    /// The reader has moved since the book opened. Until then the place is
+    /// not shared or dated: opening a book at an old place on this device
+    /// must not overwrite a newer one from another device.
+    private var hasMovedSinceOpening = false
+    private var syncObserver: NSObjectProtocol?
+
+    /// A newer place arriving from another device while the book is open is
+    /// offered too, once the reader has settled here.
+    private func watchForOtherDevices() {
+        guard syncObserver == nil else { return }
+        syncObserver = NotificationCenter.default.addObserver(
+            forName: PositionSync.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self, let record = self.record, let cfi = record.lastCFI,
+                  (note.userInfo?["keys"] as? [String])?.contains(record.key) == true else { return }
+            let local = LocalPosition(position: cfi, fraction: self.state.fraction, time: record.lastRead ?? record.lastOpened)
+            if case .offer(let cloud) = PositionSync.shared.decision(forKey: record.key, local: local),
+               !cloud.position.hasPrefix("page:"), cloud != self.state.positionOffer {
+                self.state.positionOffer = cloud
+            }
+        }
+    }
+
+    /// Notes the reader's new place for iCloud, once they have moved.
+    private func shareIfMoved(cfi: String, fraction: Double?) {
+        guard var record else { return }
+        if openingFraction == nil { openingFraction = fraction }
+        if let fraction, let opening = openingFraction, abs(fraction - opening) > 0.0001 { hasMovedSinceOpening = true }
+        record.lastFraction = fraction ?? record.lastFraction
+        // While another device's place is being offered, nothing is shared:
+        // the reader has not yet chosen between them.
+        if hasMovedSinceOpening, state.positionOffer == nil {
+            record.lastRead = Date()
+            PositionSync.shared.note(key: record.key, position: cfi, fraction: fraction ?? state.fraction)
+        }
+        self.record = record
     }
 
     // MARK: - Messages from JavaScript
@@ -293,7 +360,8 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
             if let cfi = place.cfi, var record {
                 record.lastCFI = cfi
                 self.record = record
-                PositionStore.shared.scheduleSave(record) // debounced
+                shareIfMoved(cfi: cfi, fraction: place.fraction)
+                PositionStore.shared.scheduleSave(self.record ?? record) // debounced
             }
             host?.sessionDidRelocate()
 
