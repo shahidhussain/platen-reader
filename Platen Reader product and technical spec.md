@@ -15,7 +15,7 @@ The gap it fills: existing open source readers (Thorium, Readest) are built arou
 - **Fast everywhere.** Local, iCloud and SMB files all open quickly, and a dropped network connection never interrupts reading.
 - **Robust to real-world files.** Malformed, old, odd and publisher-specific EPUBs open, or fail with a clear explanation.
 - **Mac conventions first.** Menus, shortcuts, window behaviour and accessibility follow the platform, and the overlay stays sparse because the menu bar carries the full command set.
-- **Minimal state.** Settings are global. The only per-book data is reading position and bookmarks.
+- **Minimal state.** Settings are global. The only per-book data is reading position, bookmarks, and highlights and notes.
 
 ## Decisions made
 
@@ -172,9 +172,18 @@ With a selection: Look Up, Translate, Copy, Copy with Citation, Share, Search Bo
 - Help > Show Reading Controls brings the explainer back at any time.
 - The iOS version uses the same overlay, with the same zones.
 
-## Bookmarks, page numbers and getting text out
+## Bookmarks, highlights, page numbers and getting text out
 
-Bookmarks are the only annotation feature; highlights and notes are deliberately excluded, and "Copy with Citation" lets readers keep notes in their own tools instead.
+Bookmarks, and highlights with optional notes, are the annotation features. Highlights were added on 8 Dec 2026 on the terms this spec set for them: kept outside the book, keyed by the book's identity, and exported as Markdown so nothing is locked in. "Copy with Citation" still lets readers keep notes in their own tools.
+
+**Highlights and notes** (books that flow, on both apps; not fixed-layout books, whose pages foliate-js cannot mark, nor PDFs, which Platen does not annotate)
+
+- Select some words, then choose Highlight or Add Note: on the Mac from the context menu or Edit › Highlight (⌃⌘H) and Add Note… (⌃⌘N); on iOS from the menu over the selection. A highlight takes the colour last used.
+- Four colours (yellow, green, blue, pink) or an underline. Light pages blend the colour in like a highlighter pen; dark pages lay it over more faintly. A highlight with a note has a small dot at its end.
+- A click or tap on a highlight offers the colours, Add Note or Edit Note, Copy with Citation and Remove.
+- The note editor is a sheet showing the highlighted words above the note. An emptied note is removed.
+- The contents panel has a Highlights tab: every highlight in reading order with its colour, chapter, printed page and note. Choosing one goes there; Export… (and File › Export Highlights… on the Mac) saves or shares them all as Markdown, each passage quoted under its chapter with its page and note.
+- No sync between devices yet.
 
 **Bookmarks**
 
@@ -233,7 +242,7 @@ The publisher's design is the default (but for line spacing, 1.5 unless the read
 
 ## Settings and file associations
 
-All settings are global and live in Platen Reader > Settings… (⌘,), a standard tabbed macOS settings window; the only per-book data is reading position and bookmarks.
+All settings are global and live in Platen Reader > Settings… (⌘,), a standard tabbed macOS settings window; the only per-book data is reading position, bookmarks, and highlights and notes.
 
 | Tab | Contents |
 | --- | --- |
@@ -446,7 +455,7 @@ These are deliberately excluded to keep Platen a viewer rather than a reading pl
 | Item | Status | Reason |
 | --- | --- | --- |
 | Library, bookshelf, collections, import | Out of scope | Folders are the library |
-| Highlights and notes | Later | No cross-app standard for EPUB annotations, so they would create lock-in. If added: stored outside the book, keyed by book identity, with export to Markdown. Copy with Citation covers the need until then |
+| Highlights and notes | Done (8 Dec 2026) | No cross-app standard for EPUB annotations, so they could create lock-in; hence stored outside the book, keyed by book identity, with export to Markdown. Books that flow only: not PDFs or fixed-layout books. No sync yet |
 | Sync of positions or bookmarks between devices | Later, if at all | Possible through iCloud key-value storage keyed by book identity, with no account; reconsider after iOS ships |
 | In-app colour-temperature (warm after sunset) | Rejected | Night Shift already does this system-wide; theme scheduling covers the rest |
 | Text selection mode | Rejected | Click-drag selects text natively |

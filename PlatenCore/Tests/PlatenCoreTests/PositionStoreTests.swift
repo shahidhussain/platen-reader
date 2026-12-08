@@ -27,6 +27,24 @@ final class PositionStoreTests: XCTestCase {
         XCTAssertTrue(json.contains("\"schemaVersion\" : 1"))
     }
 
+    func testHighlightsRoundTripAndOlderFilesLoad() throws {
+        let store = PositionStore(directory: directory, debounce: 0.01)
+        var record = BookRecord(key: "h", uniqueIdentifier: nil, fingerprint: "f")
+        record.highlightList = [.init(id: "1", cfi: "epubcfi(/6/4!/4/2,/1:0,/1:5)", style: .green, text: "Reader",
+                                      note: "A note", created: Date(timeIntervalSince1970: 0))]
+        store.saveNow(record)
+        XCTAssertEqual(store.load(key: "h"), record)
+
+        // A file from before highlights (no "highlights" key) still loads,
+        // with none; and a record with none writes no key.
+        record.highlightList = []
+        XCTAssertNil(record.highlights)
+        store.saveNow(record)
+        let json = try String(contentsOf: directory.appendingPathComponent("h.json"), encoding: .utf8)
+        XCTAssertFalse(json.contains("highlights"))
+        XCTAssertEqual(store.load(key: "h")?.highlightList, [])
+    }
+
     func testDebouncedSaveKeepsLatest() {
         let store = PositionStore(directory: directory, debounce: 0.05)
         var record = BookRecord(key: "k", uniqueIdentifier: nil, fingerprint: "f")

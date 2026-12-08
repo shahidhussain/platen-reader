@@ -313,6 +313,10 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost {
             return !state.isFixedLayout
         case #selector(copyWithCitation(_:)), #selector(shareSelection(_:)), #selector(searchForSelection(_:)):
             return isReady && failureHost == nil && state.selection != nil
+        case #selector(highlightSelection(_:)), #selector(addNoteToSelection(_:)):
+            return isReady && failureHost == nil && state.selection != nil && state.canHighlight
+        case #selector(exportHighlights(_:)):
+            return isReady && failureHost == nil && !state.highlights.isEmpty
         default:
             return super.validateMenuItem(item)
         }
