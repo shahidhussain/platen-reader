@@ -34,12 +34,13 @@ final class ReaderState: ObservableObject {
     }
 
     enum SidebarTab: String, CaseIterable, Identifiable {
-        case contents, bookmarks, search
+        case contents, bookmarks, highlights, search
         var id: String { rawValue }
         var label: String {
             switch self {
             case .contents: return String(localized: "Contents")
             case .bookmarks: return String(localized: "Bookmarks")
+            case .highlights: return String(localized: "Highlights")
             case .search: return String(localized: "Search")
             }
         }
@@ -91,6 +92,11 @@ final class ReaderState: ObservableObject {
     // Contents and bookmarks
     @Published var toc: [TOCItem] = []
     @Published var bookmarks: [BookRecord.Bookmark] = []
+    /// The book's highlights and notes, in reading order.
+    @Published var highlights: [BookRecord.Highlight] = []
+    /// Whether this reader has highlights at all (books that flow; not
+    /// fixed-layout books, whose pages foliate-js cannot mark, nor PDFs).
+    @Published var canHighlight = false
     @Published var isPageBookmarked = false
     /// The page's background colour ("#rrggbb", from the theme), for the
     /// band behind the controls (`PageBand`), so no text shows behind them.

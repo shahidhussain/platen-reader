@@ -82,6 +82,8 @@ enum MainMenu {
         menu.addItem(recent)
 
         menu.addItem(.separator())
+        menu.addItem(item(String(localized: "Export Highlights…"), #selector(ReaderViewController.exportHighlights(_:))))
+        menu.addItem(.separator())
         menu.addItem(item(String(localized: "Close"), #selector(NSWindow.performClose(_:)), "w"))
         return menu
     }
@@ -93,6 +95,10 @@ enum MainMenu {
         menu.addItem(item(String(localized: "Select All"), #selector(NSText.selectAll(_:)), "a"))
         menu.addItem(.separator())
         menu.addItem(item(String(localized: "Share Selection…"), #selector(ReaderViewController.shareSelection(_:))))
+        menu.addItem(.separator())
+        // Highlights and notes (books that flow). ⌃⌘, as ⇧⌘H is Home.
+        menu.addItem(item(String(localized: "Highlight"), #selector(ReaderViewController.highlightSelection(_:)), "h", [.command, .control]))
+        menu.addItem(item(String(localized: "Add Note…"), #selector(ReaderViewController.addNoteToSelection(_:)), "n", [.command, .control]))
         menu.addItem(.separator())
         let find = NSMenuItem(title: String(localized: "Find"), action: nil, keyEquivalent: "")
         let findMenu = NSMenu(title: find.title)

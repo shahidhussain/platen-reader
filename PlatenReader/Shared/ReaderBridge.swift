@@ -149,6 +149,11 @@ enum ReaderMessage: Equatable {
     /// The reader asked for a bookmark (corner click, ⌘D).
     case addBookmark(BookmarkDraft)
     case removeBookmark(cfi: String)
+    /// The reader asked to highlight the selection (Highlight or Add Note).
+    case addHighlight(HighlightDraft)
+    /// A click or tap on a highlight: show what can be done with it, by
+    /// `rect` (where it is in the web view) when the page could say.
+    case showHighlight(id: String, rect: CGRect?)
     /// What is selected, or nil when nothing is.
     case selection(ReaderState.Selection?)
     case searchResults(SearchResults)
@@ -210,6 +215,16 @@ enum ReaderMessage: Equatable {
         var chapter: String?
         var page: String?
         var fraction: Double?
+    }
+
+    struct HighlightDraft: Equatable {
+        var cfi: String
+        var text: String
+        var chapter: String?
+        var page: String?
+        var fraction: Double?
+        /// Add Note: the note editor opens once it is saved.
+        var withNote = false
     }
 
     struct SearchResults: Equatable {
@@ -288,6 +303,18 @@ enum ReaderMessage: Equatable {
         case "removeBookmark":
             guard let cfi = nonEmpty("cfi") else { return nil }
             self = .removeBookmark(cfi: cfi)
+        case "addHighlight":
+            guard let cfi = nonEmpty("cfi"), let text = nonEmpty("text") else { return nil }
+            self = .addHighlight(HighlightDraft(cfi: cfi, text: text, chapter: nonEmpty("chapter"),
+                                                page: nonEmpty("page"), fraction: double("fraction"),
+                                                withNote: bool("note")))
+        case "showHighlight":
+            guard let id = nonEmpty("id") else { return nil }
+            let rect = (body["rect"] as? [String: Any]).map { rect -> CGRect in
+                func number(_ key: String) -> CGFloat { CGFloat((rect[key] as? NSNumber)?.doubleValue ?? 0) }
+                return CGRect(x: number("x"), y: number("y"), width: number("width"), height: number("height"))
+            }
+            self = .showHighlight(id: id, rect: rect)
         case "selection":
             let text = string("text") ?? ""
             self = .selection(text.isEmpty ? nil
@@ -355,5 +382,28 @@ extension BookRecord {
                                   page: draft.page, fraction: draft.fraction))
         bookmarks.sort { ($0.fraction ?? 0) < ($1.fraction ?? 0) }
         return true
+    }
+
+    /// Adds the highlight the page asked for, in `style`, keeping the list
+    /// in reading order, and returns it. Highlighting exactly the same words
+    /// again gives the existing highlight the new style instead.
+    mutating func addHighlight(_ draft: ReaderMessage.HighlightDraft, style: HighlightStyle) -> Highlight {
+        if let i = highlightList.firstIndex(where: { $0.cfi == draft.cfi }) {
+            highlightList[i].style = style
+            return highlightList[i]
+        }
+        let highlight = Highlight(cfi: draft.cfi, style: style, text: draft.text, chapter: draft.chapter,
+                                  page: draft.page, fraction: draft.fraction)
+        var list = highlightList
+        list.append(highlight)
+        list.sort { ($0.fraction ?? 0) < ($1.fraction ?? 0) }
+        highlightList = list
+        return highlight
+    }
+
+    /// Changes one highlight (by its id); does nothing if it has gone.
+    mutating func updateHighlight(id: String, _ change: (inout Highlight) -> Void) {
+        guard let i = highlightList.firstIndex(where: { $0.id == id }) else { return }
+        change(&highlightList[i])
     }
 }

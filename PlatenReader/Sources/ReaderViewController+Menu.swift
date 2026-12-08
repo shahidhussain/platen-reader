@@ -20,6 +20,9 @@ extension ReaderViewController {
         let anchor = NSRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
         picker.show(relativeTo: anchor, of: view, preferredEdge: .minY)
     }
+    @objc func highlightSelection(_ sender: Any?) { session.highlightSelection(withNote: false) }
+    @objc func addNoteToSelection(_ sender: Any?) { session.highlightSelection(withNote: true) }
+    @objc func exportHighlights(_ sender: Any?) { session.exportHighlights() }
     @objc func showReadingControls(_ sender: Any?) { showExplainer(flash: false) }
     @objc func makeTextBigger(_ sender: Any?) { settings.biggerText() }
     @objc func makeTextSmaller(_ sender: Any?) { settings.smallerText() }

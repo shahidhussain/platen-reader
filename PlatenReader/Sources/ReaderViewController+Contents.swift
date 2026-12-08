@@ -15,6 +15,11 @@ extension ReaderViewController {
     /// chapter, and printed page where available. Plain and rich text.
     func copyWithCitation() {
         guard let selection = state.selection else { return }
+        copyCitation(of: selection)
+    }
+
+    /// Copy with Citation for any passage (a highlight's, say).
+    func copyCitation(of selection: ReaderState.Selection) {
         let citation = Citation(selection: selection, author: state.author, title: state.title)
         let plain = citation.plainText
 
@@ -63,6 +68,13 @@ extension ReaderViewController {
             let find = NSMenuItem(title: String(localized: "Search Book for “\(short)”"), action: #selector(searchForSelection(_:)), keyEquivalent: "")
             find.target = self
             items.append(find)
+            if state.canHighlight {
+                let highlight = NSMenuItem(title: String(localized: "Highlight"), action: #selector(highlightSelection(_:)), keyEquivalent: "")
+                highlight.target = self
+                let note = NSMenuItem(title: String(localized: "Add Note…"), action: #selector(addNoteToSelection(_:)), keyEquivalent: "")
+                note.target = self
+                items += [.separator(), highlight, note]
+            }
         } else {
             let mark = NSMenuItem(title: state.isPageBookmarked ? String(localized: "Remove Bookmark") : String(localized: "Bookmark This Page"),
                                   action: #selector(toggleBookmark(_:)), keyEquivalent: "")

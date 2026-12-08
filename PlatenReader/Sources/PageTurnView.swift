@@ -119,6 +119,8 @@ final class PageTurnView: NSView {
         let half: CFTimeInterval = (front != nil && back != nil) ? 0.12 : Self.duration(twoPages: false)
         let now = CACurrentMediaTime()
         CATransaction.begin()
+        // No implicit animations on top of ours (see runSpread).
+        CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { [weak self] in self?.finish() }
         if let frontLayer, let front {
             animate(frontLayer, from: CATransform3DIdentity, to: rotation(lifted: front.anchor),
@@ -258,6 +260,12 @@ final class PageTurnView: NSView {
 
         let now = CACurrentMediaTime()
         CATransaction.begin()
+        // No implicit animations: setting each strip's final angle below
+        // would otherwise add Core Animation's own quick (quarter-second)
+        // turn on top of ours, so the leaf swept over, then the old page
+        // showed again as the real turn played out: a page that turned twice
+        // (reported 8 Dec 2026).
+        CATransaction.setDisableActions(true)
         CATransaction.setCompletionBlock { [weak self] in self?.finish() }
         for (i, strip) in chain.enumerated() {
             // Each strip is hinged to the one before, so it turns by the

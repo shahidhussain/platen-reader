@@ -32,10 +32,16 @@
     "%@ (British, male)" : {
 
     },
+    "%@ – Highlights" : {
+
+    },
     "%@, page %lld" : {
 
     },
     "%@, picture" : {
+
+    },
+    "%lld highlights" : {
 
     },
     "%lld pages left in chapter" : {
@@ -45,6 +51,78 @@
 
     },
     "%lld results" : {
+
+    },
+    "1 highlight" : {
+
+    },
+    "Add Note" : {
+
+    },
+    "Add Note…" : {
+
+    },
+    "Blue" : {
+
+    },
+    "Delete Note" : {
+
+    },
+    "Edit Note" : {
+
+    },
+    "Edit Note…" : {
+
+    },
+    "Export Highlights…" : {
+
+    },
+    "Export…" : {
+
+    },
+    "Green" : {
+
+    },
+    "Highlight" : {
+
+    },
+    "Highlight removed" : {
+
+    },
+    "Highlighted" : {
+
+    },
+    "Highlights" : {
+
+    },
+    "No highlights yet. Select some words, then choose Highlight or Add Note from the menu that appears when you Control-click, or press ⌃⌘H." : {
+
+    },
+    "No highlights yet. Select some words, then tap Highlight or Add Note." : {
+
+    },
+    "Note" : {
+
+    },
+    "Note: %@" : {
+
+    },
+    "Pink" : {
+
+    },
+    "Remove Highlight" : {
+
+    },
+    "Save" : {
+
+    },
+    "Save the highlights and notes as a Markdown file" : {
+
+    },
+    "Underline" : {
+
+    },
+    "Yellow" : {
 
     },
     "⌘1 one page, ⌘2 two pages, ⌘3 scroll" : {

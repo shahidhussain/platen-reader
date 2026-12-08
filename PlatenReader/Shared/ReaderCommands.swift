@@ -87,5 +87,19 @@ extension ContentsActions {
             search: { [weak commands] query in commands?.search(query) },
             goToHit: { [weak commands] hit in commands?.goToHit(hit) },
             close: { [weak state] in state?.sidebarVisible = false })
+        // Books that have highlights: their tab's actions.
+        if let highlighter = commands as? HighlightCommands {
+            goToHighlight = { [weak commands, weak state] highlight in
+                commands?.jump(to: highlight.cfi, keepOrigin: false)
+                state?.sidebarVisible = false
+            }
+            // The note editor takes the panel's place.
+            editHighlightNote = { [weak highlighter, weak state] highlight in
+                state?.sidebarVisible = false
+                highlighter?.editHighlightNote(id: highlight.id)
+            }
+            removeHighlight = { [weak highlighter] highlight in highlighter?.removeHighlight(id: highlight.id) }
+            exportHighlights = { [weak highlighter] in highlighter?.exportHighlights() }
+        }
     }
 }

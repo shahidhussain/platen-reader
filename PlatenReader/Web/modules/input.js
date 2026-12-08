@@ -4,6 +4,7 @@ import { reader } from './state.js'
 import { ribbons } from './bookmarks.js'
 import { post } from './bridge.js'
 import { closeNote, isNoteOpen, noteJustOpened } from './footnotes.js'
+import { isOnHighlight, showHighlightInDoc } from './highlights.js'
 
 // ---------------------------------------------------------------------------
 // Pointer input inside book documents
@@ -42,6 +43,9 @@ const attachPointerHandlers = (doc, index) => {
         // A click while a note is open only closes it.
         if (closeNote()) return
         if (e.defaultPrevented) return
+        // A click on a highlight offers its colours, note and removal
+        // instead of turning the page (the Mac; iOS asks tapTarget).
+        if (!reader.settings?.touch && showHighlightInDoc(doc, e.clientX, e.clientY)) return
 
         // Convert from the iframe's coordinates to the window's. The iframe
         // may be scrolled (paginated mode) or scaled (fixed layout).
@@ -99,7 +103,8 @@ const noteScroll = () => { lastScrollAt = performance.now() }
 // (see the `touch` setting above). Swift turns a page or shows the controls
 // only for 'page'; links, media, pictures and the bookmark ribbons handle
 // their own taps through WebKit's click, and a tap on a selection dismisses
-// it. Returns 'page', 'control', 'link' or 'selection' ('control', too, for
+// it. Returns 'page', 'control', 'link', 'highlight' (Swift then asks
+// openHighlightAt for its menu) or 'selection' ('control', too, for
 // a tap that caught the page as it scrolled). Pictures count as
 // the page for now: iOS has no picture view yet (the Mac's is native).
 const tapTarget = (x, y) => {
@@ -125,6 +130,7 @@ const tapTarget = (x, y) => {
         const scale = frame.offsetWidth ? rect.width / frame.offsetWidth : 1
         const target = doc.elementFromPoint((x - rect.left) / scale, (y - rect.top) / scale)
         if (target?.closest?.('a[href], audio, video, button, input, select, textarea, label')) return 'link'
+        if (isOnHighlight(doc, (x - rect.left) / scale, (y - rect.top) / scale)) return 'highlight'
         return 'page'
     }
     return 'page'
