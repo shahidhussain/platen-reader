@@ -26,8 +26,17 @@ struct ContentsPopover: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Show", selection: $state.sidebarTab) {
-                ForEach(ReaderState.SidebarTab.allCases.filter { $0 != .highlights || state.canHighlight }) {
-                    Text($0.label).tag($0)
+                ForEach(ReaderState.SidebarTab.allCases.filter { $0 != .highlights || state.canHighlight }) { tab in
+                    // Search is a magnifying glass, to leave the words room
+                    // (four tabs crowded the bar); VoiceOver still says "Search".
+                    if tab == .search {
+                        Image(systemName: "magnifyingglass")
+                            .accessibilityLabel(Text(tab.label))
+                            .help(tab.label)
+                            .tag(tab)
+                    } else {
+                        Text(tab.label).tag(tab)
+                    }
                 }
             }
             .pickerStyle(.segmented)
