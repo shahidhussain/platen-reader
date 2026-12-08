@@ -42,6 +42,13 @@ protocol BookSessionHost: AnyObject {
     /// A bookmark was added: its ribbon is being laid onto the page (iOS
     /// taps lightly as it lands).
     func sessionBookmarkAdded()
+    /// A click or tap on a highlight: offer its colours, note, copying and
+    /// removal, by `rect` (where it is in the web view) if known.
+    func sessionShowHighlight(_ highlight: BookRecord.Highlight, at rect: CGRect?)
+    /// Open the note editor for a highlight.
+    func sessionEditNote(_ highlight: BookRecord.Highlight)
+    /// Save or share the highlights as a Markdown file with this name.
+    func sessionExportHighlights(_ markdown: String, filename: String)
     func sessionOpenExternalLink(_ url: URL)
     /// Whether the page can be seen now (iOS: the app is in front), so read
     /// aloud may stay a moment on a picture page; in the background it
@@ -54,6 +61,9 @@ extension BookSessionHost {
     func adjust(_ settings: inout WebSettings) {}
     func sessionDidLoadBook() {}
     func sessionBookmarkAdded() {}
+    func sessionShowHighlight(_ highlight: BookRecord.Highlight, at rect: CGRect?) {}
+    func sessionEditNote(_ highlight: BookRecord.Highlight) {}
+    func sessionExportHighlights(_ markdown: String, filename: String) {}
     func sessionDidRelocate() {}
     func sessionDidJump() {}
     func sessionDidChangeFlow() {}
@@ -74,7 +84,7 @@ extension BookSessionHost {
 ///
 /// The app's reader view makes the web view (with `makeConfiguration()`),
 /// calls `start(in:)`, and acts as the session's `host`.
-final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMessageHandler, WKNavigationDelegate {
+final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudSource, WKScriptMessageHandler, WKNavigationDelegate {
     let url: URL
     let state: ReaderState
     let settings = ReaderSettings.shared
@@ -201,6 +211,8 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
         self.record = record
         watchForOtherDevices()
         state.bookmarks = record.bookmarks
+        state.highlights = record.highlightList
+        state.canHighlight = !book.isFixedLayout
         // The reading mode is the same for every book (the setting, taken
         // in init); fixed-layout books always show pages.
         if book.isFixedLayout { state.flow = .paginated }
@@ -348,6 +360,7 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
         case .opened:
             sendRibbonMotionToPage()
             sendBookmarksToPage()
+            sendHighlightsToPage()
             host?.sessionDidOpen()
 
         case .contents(let contents):
@@ -373,6 +386,19 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
 
         case .removeBookmark(let cfi):
             removeBookmark(cfi: cfi)
+
+        case .addHighlight(let draft):
+            guard var record else { break }
+            let style = BookRecord.HighlightStyle.lastUsed
+            let highlight = record.addHighlight(draft, style: style)
+            saveHighlights(record)
+            host?.sessionAnnounce(String(localized: "Highlighted"))
+            if draft.withNote { host?.sessionEditNote(highlight) }
+
+        case .showHighlight(let id, let rect):
+            if let highlight = state.highlights.first(where: { $0.id == id }) {
+                host?.sessionShowHighlight(highlight, at: rect)
+            }
 
         case .click(let zone):
             host?.sessionClicked(zone)
@@ -472,6 +498,47 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
         guard var record else { return }
         record.bookmarks.removeAll { $0.cfi == cfi }
         saveBookmarks(record)
+    }
+
+    // MARK: - Highlights (HighlightCommands)
+
+    func highlightSelection(withNote: Bool) {
+        guard state.canHighlight else { return }
+        call("highlightSelection", withNote)
+    }
+
+    func setHighlightStyle(id: String, style: BookRecord.HighlightStyle) {
+        BookRecord.HighlightStyle.lastUsed = style // the next one takes it too
+        changeHighlight(id: id) { $0.style = style }
+    }
+
+    func setHighlightNote(id: String, note: String) {
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        changeHighlight(id: id) { $0.note = trimmed.isEmpty ? nil : note }
+    }
+
+    func removeHighlight(id: String) {
+        guard var record else { return }
+        record.highlightList.removeAll { $0.id == id }
+        saveHighlights(record)
+        host?.sessionAnnounce(String(localized: "Highlight removed"))
+    }
+
+    func editHighlightNote(id: String) {
+        guard let highlight = state.highlights.first(where: { $0.id == id }) else { return }
+        host?.sessionEditNote(highlight)
+    }
+
+    func exportHighlights() {
+        guard !state.highlights.isEmpty else { return }
+        let markdown = HighlightExport.markdown(title: state.title, author: state.author, highlights: state.highlights)
+        host?.sessionExportHighlights(markdown, filename: HighlightExport.filename(title: state.title))
+    }
+
+    private func changeHighlight(id: String, _ change: (inout BookRecord.Highlight) -> Void) {
+        guard var record else { return }
+        record.updateHighlight(id: id, change)
+        saveHighlights(record)
     }
 
     func search(_ query: String) {
@@ -606,7 +673,15 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
 
     /// What is under a point in the web view (see tapTarget in input.js).
     enum TapTarget: String {
-        case page, control, link, image, selection
+        case page, control, link, image, selection, highlight
+    }
+
+    /// iOS: a tap landed on a highlight (`tapTarget` said so): the page
+    /// sends a `showHighlight` message for it.
+    func openHighlight(at point: CGPoint) {
+        guard isOpenInPage, let webView else { return }
+        webView.callAsyncJavaScript("platen.openHighlightAt(x, y)", arguments: ["x": point.x, "y": point.y],
+                                    in: nil, in: .page, completionHandler: nil)
     }
 
     /// iOS: asks the page what is under a tap. Only `.page` is ours to act
@@ -666,6 +741,19 @@ final class BookSession: NSObject, ReaderCommands, ReadAloudSource, WKScriptMess
         state.bookmarks = record.bookmarks
         PositionStore.shared.saveNow(record) // bookmarks are saved at once
         sendBookmarksToPage()
+    }
+
+    private func saveHighlights(_ record: BookRecord) {
+        self.record = record
+        state.highlights = record.highlightList
+        PositionStore.shared.saveNow(record) // saved at once, as bookmarks are
+        sendHighlightsToPage()
+    }
+
+    private func sendHighlightsToPage() {
+        call("setHighlights", state.highlights.map {
+            ["id": $0.id, "cfi": $0.cfi, "style": $0.style.rawValue, "note": $0.note?.isEmpty == false] as [String: Any]
+        })
     }
 
     /// The ribbon's motions (PlatenMotion.Ribbon), so their numbers are

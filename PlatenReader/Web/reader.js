@@ -19,6 +19,7 @@
 //   input.js        clicks, pictures, selection, trackpad swipes
 //   pagenumbers.js  numbers under each page
 //   bookmarks.js    ribbons and bookmarking
+//   highlights.js   highlights and notes on the page
 //   jumps.js        jumps and the Back button
 //   search.js       find in book
 //   contents.js     table of contents
@@ -40,6 +41,7 @@ import { followScroll, updatePageNumbers } from './modules/pagenumbers.js'
 import { clearSearch, search } from './modules/search.js'
 import { closeNote, handleNoteLink } from './modules/footnotes.js'
 import { readAloud } from './modules/readaloud.js'
+import { highlightSelection, openHighlightAt, selectForTest, redrawHighlights, setHighlights } from './modules/highlights.js'
 
 // ---------------------------------------------------------------------------
 // Loading book files from Swift
@@ -325,8 +327,10 @@ window.platen = {
         const themeChanged = s.theme?.background !== reader.settings?.theme?.background
         reader.settings = s
         applyLayout()
-        if (themeChanged && !reader.isFixedLayout)
+        if (themeChanged && !reader.isFixedLayout) {
             for (const { doc } of reader.view?.renderer?.getContents?.() ?? []) ensureReadableColours(doc)
+            redrawHighlights() // drawn differently on dark pages
+        }
     },
     goLeft: () => reader.view?.goLeft(),
     goRight: () => reader.view?.goRight(),
@@ -344,6 +348,10 @@ window.platen = {
     jumpToFraction: f => jump(() => reader.view.goToFraction(f)),
     goBack,
     setBookmarks: setBookmarkList,
+    setHighlights,
+    highlightSelection,
+    openHighlightAt,
+    selectForTest,
     setRibbonMotion,
     toggleBookmark,
     search,

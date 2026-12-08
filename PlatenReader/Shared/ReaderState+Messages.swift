@@ -60,7 +60,7 @@ extension ReaderState {
             pagesLeftInChapter = place.pagesLeft
             columnsOnScreen = place.columns
 
-        case .ready, .firstRender, .addBookmark, .removeBookmark, .click, .image, .lonePicture, .externalLink,
+        case .ready, .firstRender, .addBookmark, .removeBookmark, .addHighlight, .showHighlight, .click, .image, .lonePicture, .externalLink,
              .failed, .pageText, .log, .readAloudBlock, .readAloudEnd:
             break // nothing the overlay shows
         }

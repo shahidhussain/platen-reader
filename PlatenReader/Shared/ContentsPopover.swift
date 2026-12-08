@@ -9,9 +9,15 @@ struct ContentsActions {
     var search: (String) -> Void
     var goToHit: (ReaderState.SearchHit) -> Void
     var close: () -> Void
+    /// Highlights (books only; PDFs leave these doing nothing).
+    var goToHighlight: (BookRecord.Highlight) -> Void = { _ in }
+    var editHighlightNote: (BookRecord.Highlight) -> Void = { _ in }
+    var removeHighlight: (BookRecord.Highlight) -> Void = { _ in }
+    var exportHighlights: () -> Void = {}
 }
 
-/// The contents popover (⌘T): Contents, Bookmarks and Search tabs. It hangs
+/// The contents popover (⌘T): Contents, Bookmarks, Highlights (books that
+/// flow) and Search tabs. It hangs
 /// from the Contents button in the overlay; a click outside it closes it.
 struct ContentsPopover: View {
     @ObservedObject var state: ReaderState
@@ -20,7 +26,18 @@ struct ContentsPopover: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Show", selection: $state.sidebarTab) {
-                ForEach(ReaderState.SidebarTab.allCases) { Text($0.label).tag($0) }
+                ForEach(ReaderState.SidebarTab.allCases.filter { $0 != .highlights || state.canHighlight }) { tab in
+                    // Search is a magnifying glass, to leave the words room
+                    // (four tabs crowded the bar); VoiceOver still says "Search".
+                    if tab == .search {
+                        Image(systemName: "magnifyingglass")
+                            .accessibilityLabel(Text(tab.label))
+                            .help(tab.label)
+                            .tag(tab)
+                    } else {
+                        Text(tab.label).tag(tab)
+                    }
+                }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -32,11 +49,12 @@ struct ContentsPopover: View {
             switch state.sidebarTab {
             case .contents: ContentsList(state: state, actions: actions)
             case .bookmarks: BookmarksList(state: state, actions: actions)
+            case .highlights: HighlightsList(state: state, actions: actions)
             case .search: SearchPanel(state: state, actions: actions)
             }
         }
         // A popover from the overlay's Contents button.
-        .frame(width: 340, height: 460)
+        .frame(width: 380, height: 460)
         #if os(macOS)
         .onExitCommand(perform: actions.close) // Esc closes the popover
         #endif
@@ -146,6 +164,101 @@ private struct BookmarksList: View {
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
         }
+    }
+}
+
+/// Every highlight in the book, in reading order: its colour, the words,
+/// the note, and the chapter and page. Choosing one goes there; Export
+/// saves or shares them all as Markdown.
+private struct HighlightsList: View {
+    @ObservedObject var state: ReaderState
+    let actions: ContentsActions
+
+    private var showsPages: Bool { state.highlights.contains { $0.page?.isEmpty == false } }
+
+    var body: some View {
+        if state.highlights.isEmpty {
+            #if os(macOS)
+            EmptyPanel(text: String(localized: "No highlights yet. Select some words, then choose Highlight or Add Note from the menu that appears when you Control-click, or press ⌃⌘H."))
+            #else
+            EmptyPanel(text: String(localized: "No highlights yet. Select some words, then tap Highlight or Add Note."))
+            #endif
+        } else {
+            VStack(spacing: 0) {
+                List(state.highlights) { highlight in
+                    Button { actions.goToHighlight(highlight) } label: { row(highlight) }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(highlight.note == nil ? String(localized: "Add Note…") : String(localized: "Edit Note…")) {
+                                actions.editHighlightNote(highlight)
+                            }
+                            Button(String(localized: "Remove Highlight"), role: .destructive) { actions.removeHighlight(highlight) }
+                        }
+                        .accessibilityAction(named: Text(highlight.note == nil ? "Add Note" : "Edit Note")) {
+                            actions.editHighlightNote(highlight)
+                        }
+                        .accessibilityAction(named: Text("Remove Highlight")) { actions.removeHighlight(highlight) }
+                }
+                .listStyle(.sidebar)
+                .scrollContentBackground(.hidden)
+
+                Divider()
+                HStack {
+                    Text(state.highlights.count == 1 ? String(localized: "1 highlight")
+                         : String(localized: "\(state.highlights.count) highlights"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(String(localized: "Export…"), action: actions.exportHighlights)
+                        .help(String(localized: "Save the highlights and notes as a Markdown file"))
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func row(_ highlight: BookRecord.Highlight) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let chapter = highlight.chapter, !chapter.isEmpty {
+                    Text(chapter)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text(highlight.text)
+                    .font(.callout)
+                    .lineLimit(4)
+                if let note = highlight.note, !note.isEmpty {
+                    Text(note)
+                        .font(.callout.italic())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(3)
+                        .accessibilityLabel(Text("Note: \(note)"))
+                }
+            }
+            // The highlight's colour: a bar down the left of the words.
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(highlight.style.colour)
+                    .frame(width: 4)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if showsPages {
+                Text(highlight.page ?? "")
+                    .font(.callout)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, alignment: .trailing)
+                    .accessibilityLabel(highlight.page.map { Text("page \($0)") } ?? Text(verbatim: ""))
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text(highlight.style.label))
     }
 }
 

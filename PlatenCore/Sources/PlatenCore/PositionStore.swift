@@ -1,7 +1,8 @@
 import Foundation
 
-/// Everything Platen remembers about one book: where the reader stopped and
-/// their bookmarks. This is the only per-book data (see "Minimal state").
+/// Everything Platen remembers about one book: where the reader stopped,
+/// their bookmarks, and their highlights and notes. This is the only
+/// per-book data (see "Minimal state").
 ///
 /// Stored as human-readable JSON, one file per book, at
 /// `~/Library/Application Support/Platen Reader/books/<key>.json`.
@@ -35,6 +36,48 @@ public struct BookRecord: Codable, Equatable, Sendable {
         }
     }
 
+    /// How a highlight is drawn: one of four colours behind the words, or a
+    /// line under them. Saved by name, so names must never change.
+    public enum HighlightStyle: String, Codable, CaseIterable, Sendable {
+        case yellow, green, blue, pink, underline
+    }
+
+    /// A passage the reader marked, with an optional note of their own.
+    /// Stored outside the book, in this record, keyed by the book's identity
+    /// (spec, "Decisions made"), and exported as Markdown.
+    public struct Highlight: Codable, Equatable, Sendable, Identifiable {
+        /// Made once, when the highlight is added; the list and the page
+        /// refer to a highlight by it.
+        public var id: String
+        /// EPUB CFI of the marked range (start and end).
+        public var cfi: String
+        public var style: HighlightStyle
+        /// The marked words as they read when marked, for the list and export.
+        public var text: String
+        /// The reader's note, if they wrote one.
+        public var note: String?
+        public var created: Date
+        /// Chapter title and printed page (when the book has a page list).
+        public var chapter: String?
+        public var page: String?
+        /// Approximate position in the book (0–1), used only to sort.
+        public var fraction: Double?
+
+        public init(id: String = UUID().uuidString, cfi: String, style: HighlightStyle, text: String,
+                    note: String? = nil, created: Date = Date(), chapter: String? = nil,
+                    page: String? = nil, fraction: Double? = nil) {
+            self.id = id
+            self.cfi = cfi
+            self.style = style
+            self.text = text
+            self.note = note
+            self.created = created
+            self.chapter = chapter
+            self.page = page
+            self.fraction = fraction
+        }
+    }
+
     public var schemaVersion: Int = BookRecord.currentSchemaVersion
     public var key: String
     public var uniqueIdentifier: String?
@@ -58,6 +101,17 @@ public struct BookRecord: Codable, Equatable, Sendable {
     /// older files lack them.
     public var lastRead: Date?
     public var lastFraction: Double?
+
+    /// The reader's highlights, in reading order. Optional, so files written
+    /// before highlights existed still load (and books with none leave the
+    /// key out); use `highlightList`.
+    public var highlights: [Highlight]?
+
+    /// The highlights, or none.
+    public var highlightList: [Highlight] {
+        get { highlights ?? [] }
+        set { highlights = newValue.isEmpty ? nil : newValue }
+    }
 
     public init(key: String, uniqueIdentifier: String?, fingerprint: String) {
         self.key = key

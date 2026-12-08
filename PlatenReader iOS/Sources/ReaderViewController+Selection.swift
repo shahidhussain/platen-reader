@@ -21,9 +21,21 @@ extension ReaderViewController {
                               image: UIImage(systemName: "magnifyingglass")) { [weak self] _ in
             self?.searchForSelection()
         }
+        // Highlight first: it is what a reader marking a passage wants, in
+        // the colour last used (a tap on the highlight changes it).
+        var children: [UIMenuElement] = [copy, search]
+        if state.canHighlight {
+            let highlight = UIAction(title: String(localized: "Highlight"), image: UIImage(systemName: "highlighter")) { [weak self] _ in
+                self?.session.highlightSelection(withNote: false)
+            }
+            let note = UIAction(title: String(localized: "Add Note"), image: UIImage(systemName: "note.text.badge.plus")) { [weak self] _ in
+                self?.session.highlightSelection(withNote: true)
+            }
+            children = [highlight, note] + children
+        }
         // No Share of our own: iOS puts its Share… in this menu already, and
         // two would be confusing.
-        return UIMenu(options: .displayInline, children: [copy, search])
+        return UIMenu(options: .displayInline, children: children)
     }
 
     /// The selection in quotation marks with where it is from, as plain
@@ -31,6 +43,11 @@ extension ReaderViewController {
     /// app or a mail keeps the italics and a plain field gets the plain form.
     func copyWithCitation() {
         guard let selection = state.selection else { return }
+        copyCitation(of: selection)
+    }
+
+    /// Copy with Citation for any passage (a highlight's, say).
+    func copyCitation(of selection: ReaderState.Selection) {
         let citation = Citation(selection: selection, author: state.author, title: state.title)
         var item: [String: Any] = [UTType.utf8PlainText.identifier: citation.plainText]
         if let rtf = Self.richText(citation) { item[UTType.rtf.identifier] = rtf }

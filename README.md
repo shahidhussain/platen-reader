@@ -28,9 +28,10 @@ To run the core tests: `swift test --package-path PlatenCore`. To check the robu
 
 **Done so far in M1:**
 
-- **Contents panel (⌘T)** with Contents, Bookmarks and Search tabs. The current chapter is highlighted. Books with no table of contents get one built from their headings.
+- **Contents panel (⌘T)** with Contents, Bookmarks, Highlights and Search tabs. The current chapter is highlighted. Books with no table of contents get one built from their headings.
 - **Bookmarks:** ⌘D, a click in a page's top-right corner, or the context menu. A red ribbon marks the page and a faint outline appears on hover. Each page of a two-page spread has its own corner, and fixed-layout pages work too. Bookmarks are listed with chapter, printed page and first line.
 - **Find in book (⌘F, ⌘G, ⇧⌘G, ⌘E):** results are grouped by chapter with the match in context, and matches are highlighted on the page until the panel closes.
+- **Highlights and notes:** select words, then Highlight (⌃⌘H) or Add Note… (⌃⌘N), from the context menu or the Edit menu (on iOS, the menu over the selection). Four colours or an underline; a click on a highlight changes it, edits its note or removes it. The Highlights tab lists them all, and Export… saves them as Markdown. Books that flow only (not PDFs or fixed-layout books).
 - **Back button:** "Back to p. 87" or "Back to Chapter 3" after any jump (contents, link, bookmark, search, slider), kept until the reader turns a page. Also ⌘[.
 - **Copy with Citation (⇧⌘C):** the quote, then author, *title*, chapter and printed page, as plain and rich text. Share Selection…; context-menu items (Copy with Citation, Search Book for "…", Bookmark This Page, Show Contents), with browser-only items removed.
 - **Click-zone explainer** on the first five opens, flashed on the first three mode switches, and from Help > Show Reading Controls.

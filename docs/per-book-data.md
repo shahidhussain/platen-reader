@@ -21,6 +21,19 @@ Platen stores one JSON file per book:
     }
   ],
   "fingerprint" : "325805-72f3a294043ff3286c947d3a",
+  "highlights" : [
+    {
+      "cfi" : "epubcfi(/6/4!/4/12,/1:4,/1:64)",
+      "chapter" : "Chapter 1",
+      "created" : "2026-12-08T13:26:39Z",
+      "fraction" : 0.002,
+      "id" : "312E22D9-FF34-4A06-AAC4-69CC33462B5D",
+      "note" : "Compare chapter 9",
+      "page" : "4",
+      "style" : "yellow",
+      "text" : "It was a bright cold day in April"
+    }
+  ],
   "key" : "6999b1b98200e4b6899381de21a9a27e",
   "lastCFI" : "epubcfi(/6/4!/4,/22/1:364,/32/1:371)",
   "lastKnownPath" : "/Users/me/Books/novel.epub",
@@ -31,6 +44,7 @@ Platen stores one JSON file per book:
 ```
 
 - In a bookmark, `chapter`, `page` and `fraction` are optional; `fraction` only orders the bookmarks list.
+- `highlights` (added 8 Dec 2026, schema still 1) is absent when a book has none, and in files from before then. Each has an `id` made when it is added, the `cfi` of its range, its `style` (`yellow`, `green`, `blue`, `pink` or `underline`), the `text` as it read when marked, and optionally the reader's `note`, `chapter`, `page` and `fraction` (which only orders the list). Books that flow only: PDFs and fixed-layout books have none. They are exported as Markdown from the Highlights tab.
 - `lastKnownPath` is informational only and is never used to find the book.
 - **PDFs** use the same file. The key uses `pdf:<document ID>` (the first part of the PDF trailer's `/ID`) in place of the OPF identifier. `lastPage` is the page shown when last read (counting from 0), `lastZoom` the zoom if the reader zoomed (absent when the page was fitted to the window), and each bookmark's `cfi` is `page:<index>`. `lastCFI` is not used.
 - Older files may have `readingMode` (`paginated` or `scrolled`). It is ignored: scroll or pages is one setting for every book.

@@ -21,6 +21,11 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
     /// Whether text was selected just before the latest tap (reported by
     /// reader.js). A tap then only dismisses the selection.
     var hasSelection: Bool { state.selection != nil }
+    /// The highlight whose menu is showing, where it is, and the menu's
+    /// interaction (ReaderViewController+Highlights.swift).
+    var shownHighlight: BookRecord.Highlight?
+    var shownHighlightRect: CGRect?
+    var highlightMenuInteraction: UIEditMenuInteraction?
     /// Draws page turns and swipes (ReaderViewController+PageTurn).
     lazy var pageTurner = makePageTurnAnimator()
     var swipeRecogniser: UIPanGestureRecognizer?
@@ -237,6 +242,8 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
         session.tapTarget(at: point) { [weak self] target in
             guard let self else { return }
             log.info("tap at \(Int(point.x)),\(Int(point.y)): \(target.rawValue, privacy: .public)")
+            // A tap on a highlight offers its colours, note and removal.
+            if target == .highlight { return self.session.openHighlight(at: point) }
             guard target == .page else { return }
             self.handleTap(zone: ClickZone(x: point.x, width: self.webView.bounds.width))
         }
@@ -833,6 +840,17 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
             // the page at the end of Read All, or on a three-finger swipe.
             let turned = pageAccessibility.accessibilityScroll(step.hasSuffix(":next") ? .next : .previous)
             log.notice("axscroll: \(turned ? "turning" : "refused", privacy: .public)")
+        } else if step == "@highlight" || step == "@note" {
+            // Highlight (or Add Note to) what is selected (select it first
+            // with "platen.selectForTest(…)").
+            session.highlightSelection(withNote: step == "@note")
+        } else if step.hasPrefix("@highlightmenu:"), let n = Int(step.dropFirst(15)), state.highlights.indices.contains(n) {
+            // The menu a tap on the nth highlight brings up.
+            sessionShowHighlight(state.highlights[n], at: nil)
+        } else if step == "@highlights" {
+            showSidebar(tab: .highlights)
+        } else if step == "@exporthighlights" {
+            session.exportHighlights()
         } else if step.hasPrefix("@") && !step.hasPrefix("@snapshot") && !step.hasPrefix("@turn:")
                     && !step.hasPrefix("@doubleturn:") {
             // The steps both readers take (ReaderBaseViewController).
