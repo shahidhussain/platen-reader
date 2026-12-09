@@ -9,6 +9,9 @@ import Foundation
 class TokenContext {
   var futureVowel: Bool?
   var futureTo: Bool
+  /// Platen: the word's own Penn tag, when its context decides it
+  /// (`Underscore.pennTag`); set only while that word is looked up.
+  var pennTag: String? = nil
   
   init(futureVowel: Bool? = nil, futureTo: Bool = false) {
     self.futureVowel = futureVowel

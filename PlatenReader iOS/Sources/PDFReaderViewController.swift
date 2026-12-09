@@ -1330,6 +1330,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
 
 extension PDFReaderViewController: PDFReadAloudHost {
     var readAloudStartPage: Int { visiblePages.first ?? 0 }
+    var readAloudVisiblePages: [Int] { visiblePages }
 
     /// Turns to `index` when the voice reaches it: with the page-turn
     /// animation when it is the next page, else straight there.

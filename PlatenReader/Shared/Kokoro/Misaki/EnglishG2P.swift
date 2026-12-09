@@ -436,6 +436,12 @@ final class EnglishG2P {
     }
 
     var tokens = tokenize(preprocessedText: pre)
+    // Platen: past or present for "read" and the like, from the words
+    // around it (Apple's tagger does not say; `KokoroTense`).
+    let tagged = tokens.map { (text: $0.text, tag: $0.tag) }
+    for i in tokens.indices where tokens[i].tag == .verb {
+      tokens[i].`_`.pennTag = KokoroTense.pennTag(at: i, in: tagged)
+    }
     tokens = foldLeft(tokens)
     
     let words = retokenize(tokens)

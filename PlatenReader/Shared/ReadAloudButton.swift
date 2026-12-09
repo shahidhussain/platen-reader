@@ -10,12 +10,15 @@ struct ReadAloudButtonActions {
 
 /// The speaker button (on the overlay bar: iOS's bottom bar, in the middle;
 /// the Mac's bar): starts reading aloud from the current page; while reading, pauses
-/// and resumes. A long press (Mac: a right-click) offers Stop Reading. The
-/// usual player pattern (play and pause in one button), with the speaker as
-/// the way in.
+/// and resumes. A long press (Mac: a right-click) offers the speed, and
+/// Stop Reading while reading. The usual player pattern (play and pause in
+/// one button), with the speaker as the way in; the speed is a press away
+/// for those who read by ear most of all, without a control of its own on
+/// the bar for everyone else (9 Dec 2026). Settings › Read Aloud has it too.
 struct ReadAloudButton: View {
     let phase: ReadAloudPhase
     let actions: ReadAloudButtonActions
+    @ObservedObject private var settings = ReadAloudSettings.shared
 
     var body: some View {
         Button(action: actions.tap) {
@@ -29,6 +32,16 @@ struct ReadAloudButton: View {
         #endif
         .accessibilityLabel(Text(label))
         .contextMenu {
+            // The speeds themselves, the one chosen ticked (one tap, not a
+            // submenu's two); a change is heard at once (the sentence being
+            // read starts again at the new speed).
+            // (An inline picker's label is the section's heading.)
+            Picker("Speed", selection: $settings.speed) {
+                ForEach(ReadAloudSettings.speeds, id: \.self) { speed in
+                    Text(ReadAloudSettings.speedText(speed)).tag(speed)
+                }
+            }
+            .pickerStyle(.inline)
             if phase != .off {
                 Button(role: .destructive, action: actions.stop) {
                     Label("Stop Reading", systemImage: "stop.fill")

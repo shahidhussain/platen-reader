@@ -101,6 +101,12 @@ public struct BookRecord: Codable, Equatable, Sendable {
     /// older files lack them.
     public var lastRead: Date?
     public var lastFraction: Double?
+    /// Read aloud: the sentence it was reading last (a book's CFI, or a
+    /// PDF's "page:offset" in that page's text). Pressing the speaker on the
+    /// page it is on starts from it rather than from the page's top, so
+    /// leaving a book while listening and coming back carries on where the
+    /// voice was. Optional: older files lack it.
+    public var readAloudPlace: String?
 
     /// The reader's highlights, in reading order. Optional, so files written
     /// before highlights existed still load (and books with none leave the

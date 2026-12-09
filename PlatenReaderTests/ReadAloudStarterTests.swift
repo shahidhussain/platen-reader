@@ -183,6 +183,7 @@ private final class FakeSource: ReadAloudSource {
     func stopReadAloud() { calls.append("stop") }
     func skipReadAloud(by delta: Int) { calls.append("skip \(delta)") }
     func holdReadAloudPage() { calls.append("hold") }
+    func changeReadAloudSpeed(_ speed: Double) { calls.append("speed \(speed)") }
 }
 
 @MainActor

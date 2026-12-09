@@ -513,6 +513,45 @@ The Mac reads aloud as iOS does, from the same shared code:
   earlier reading does nothing. `platen.readAloudBatchProbe(n)` checks it
   (corpus: novel.epub, "0 repeated").
 
+## "read" and "read", speed, and carrying on (9 Dec 2026)
+
+- **Past or present.** The natural voice said "read" as "reed" even in "she
+  read the letter". Misaki's lexicons have both sounds by Penn tag (VBD and
+  VBN for "red"), but Apple's tagger, used in place of spaCy, says only
+  "verb", never the tense. `KokoroTense` decides it from the words around:
+  "to", "will", "can", "did", "let" before it mean the present; "have",
+  "had", "'d", "was", "been", "got" the participle; "she", "he", "Mary"
+  (a singular subject) the past (the present would be "reads"); after
+  "and", the tense of the verb before; else the tense of the rest of the
+  sentence (within a quotation, the quotation's own), and a subject with
+  nothing to say otherwise is taken as past, a book's usual narration.
+  "wound" as a verb is always "wownd". Run over 45 sentences with "read"
+  from the sample books (Dracula, Methods of Rationality, The Trial, Sense
+  and Sensibility), all but one came out as a reader would say them; the
+  miss is a present inside a past sentence ("if you read the note
+  carefully, it did not say…", read as "red"). A habitual present with no
+  clue in the sentence ("They read every night") is taken as past too.
+  Tests: `KokoroTenseTests`.
+- **Numbers from 21 to 29, and dates.** The natural voice said "23 July"
+  as "3 July": Misaki's number words (`EnglishNum2Word`) had no "twenty"
+  among the tens, so 21 to 29 (and 121, 1,025…) lost it ("-three"); a
+  million or more also came out as thousands of thousands. Both fixed. A
+  day beside a month's name ("23 July", "July 23, 1914") is now said as a
+  date, "twenty-third", as Apple's voices say it (`KokoroText.spoken`).
+- **Speed at hand.** The speaker's long press (the Mac: a right-click)
+  lists the speeds, the one chosen ticked, above Stop Reading; Settings ›
+  Read Aloud has them too. A new speed is heard at once: the sentence being
+  read starts again at it (the natural voice makes sentences ahead, at the
+  old speed), or, if paused, when the pause ends
+  (`ReadAloudController.changeSpeed`).
+- **Carrying on where the voice was.** The sentence being read is kept with
+  the book's place (`readAloudPlace`, docs/per-book-data.md). Pressing the
+  speaker on the page it begins on starts from it rather than from the
+  page's top (books: `fromSentence` in readaloud.js; PDFs: `TextReader`'s
+  `resumeAt`); anywhere else, from the page's top as before. Checked with
+  `scripts/run-debug.sh` on `novel.epub` and `running-heads.pdf` with a kept
+  place on the page, off it, and none.
+
 ## Still to do
 
 - Reading at the lock screen on a device (the Simulator cannot lock).

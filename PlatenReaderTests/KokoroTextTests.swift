@@ -10,7 +10,7 @@ final class KokoroTextTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // A tiny pack: two words in Misaki's lexicons, a few in CMUdict,
         // and the symbols Kokoro knows.
-        let gold = #"{"hello": "həlˈO", "world": "wˈɜɹld", "the": "ðə"}"#
+        let gold = #"{"hello": "həlˈO", "world": "wˈɜɹld", "the": "ðə", "read": {"ADJ": "ɹˈɛd", "DEFAULT": "ɹˈid", "VBD": "ɹˈɛd", "VBN": "ɹˈɛd", "VBP": "ɹˈɛd"}}"#
         let goldGB = #"{"hello": "həlˈQ", "world": "wˈɜːld", "the": "ðə"}"#
         for (name, json) in [("us_gold", gold), ("gb_gold", goldGB), ("us_silver", "{}"), ("gb_silver", "{}")] {
             try json.write(to: folder.appendingPathComponent("\(name).json"), atomically: true, encoding: .utf8)
@@ -105,6 +105,43 @@ final class KokoroTextTests: XCTestCase {
         let text = try XCTUnwrap(KokoroText(pack: folder, british: false))
         XCTAssertEqual(text.phonemes("A hello."), "ɐ həlˈO.")
         XCTAssertTrue(text.phonemes("hello a world").contains("ɐ wˈɜɹld"))
+    }
+
+    /// "read" is "red" in the past and "reed" in the present, as the words
+    /// around it say (`KokoroTense`; the reader heard "reed" for both,
+    /// 9 Dec 2026).
+    func testReadIsSaidByItsTense() throws {
+        let text = try XCTUnwrap(KokoroText(pack: folder, british: false))
+        XCTAssertTrue(text.phonemes("She read the world.").contains("ɹˈɛd"))
+        XCTAssertTrue(text.phonemes("I have read the world.").contains("ɹˈɛd"))
+        XCTAssertTrue(text.phonemes("I want to read the world.").contains("ɹˈid"))
+        XCTAssertTrue(text.phonemes("Read the world.").contains("ɹˈid"))
+    }
+
+    /// Numbers from 21 to 29 keep their "twenty" ("23 July" was said "3
+    /// July": the tens had no twenty, 9 Dec 2026), and millions are not
+    /// thousands of thousands.
+    func testNumbersInWords() {
+        let words = EnglishNum2Word()
+        XCTAssertEqual(words.convert(Decimal(23)), "twenty-three")
+        XCTAssertEqual(words.convert(Decimal(20)), "twenty")
+        XCTAssertEqual(words.convert(Decimal(129)), "one hundred and twenty-nine")
+        XCTAssertEqual(words.convert(Decimal(2_500_000)), "two million, five hundred thousand")
+        XCTAssertEqual(words.convert(Decimal(1914), to: .year), "nineteen fourteen")
+    }
+
+    /// A day beside a month's name is said as a date ("twenty-third"), as
+    /// Apple's voices say it; other numbers are left as they are.
+    func testDatesAreSaidAsOrdinals() {
+        XCTAssertEqual(KokoroText.spoken("On 23 July we met.").text, "On 23rd July we met.")
+        XCTAssertEqual(KokoroText.spoken("July 23, 1914.").text, "July 23rd, 1914.")
+        XCTAssertEqual(KokoroText.spoken("1 Jan. and 2 March, 11 May, 22 Sept").text, "1st Jan. and 2nd March, 11th May, 22nd Sept")
+        XCTAssertEqual(KokoroText.spoken("the 23rd July").text, "the 23rd July", "already an ordinal")
+        XCTAssertEqual(KokoroText.spoken("in July 2024, 23 apples").text, "in July 2024, 23 apples", "a year, and a plain number")
+        let spoken = KokoroText.spoken("Met 3 May.")
+        XCTAssertEqual(spoken.text, "Met 3rd May.")
+        XCTAssertEqual(spoken.origin.count, spoken.text.utf16.count)
+        XCTAssertEqual(Array(spoken.origin[4...6]), [4, 4, 4], "the ending belongs to the day, for the underline")
     }
 
     /// A hyphen inside a word ("hello-world") joins its parts with a plain

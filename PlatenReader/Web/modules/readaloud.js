@@ -348,8 +348,11 @@ async function picture(cfi) {
     return true
 }
 
-// Begins at the first sentence on the current page.
-async function start() {
+// Begins at the first sentence on the current page, or at the sentence
+// `from` (a CFI: the one read last, kept with the book's place) if it
+// begins on this page, so coming back to a book carries on where the voice
+// was rather than at the page's top (the reader asked, 9 Dec 2026).
+async function start(from) {
     const mine = ++reading
     following = true
     active = true
@@ -362,11 +365,31 @@ async function start() {
     if (mine !== reading) return
     cursor = first
     if (!cursor) return send('readAloudEnd')
+    const resumed = from ? fromSentence(from, shown) : null
+    if (resumed) return queueSend(resumed, mine)
     // Started on a page with no words (a picture, a cover): it is stayed on
     // a moment before reading goes on to the words.
     const here = reader.view.lastLocation?.cfi
     if (here && pageHasNoWords()) send('readAloudBlock', { lang: null, sentences: [{ mark: here, picture: true }] })
     return queueSend(reader.view.lastLocation?.range ?? null, mine)
+}
+
+// The part of the page from the start of the sentence at `cfi`, if that
+// sentence begins on the page showing (after its first word: one that runs
+// onto it from the page before is read from the page's top, as ever);
+// else null.
+function fromSentence(cfi, shown) {
+    try {
+        const visible = reader.view.lastLocation?.range
+        const { index, anchor } = reader.view.resolveCFI(cfi)
+        if (!visible || !shown?.doc || index !== shown.index) return null
+        const sentence = anchor(shown.doc)
+        if (!sentence || sentence.startContainer.ownerDocument !== visible.startContainer.ownerDocument) return null
+        if (visible.comparePoint(sentence.startContainer, sentence.startOffset) !== 0) return null
+        const range = visible.cloneRange()
+        range.setStart(sentence.startContainer, sentence.startOffset)
+        return range
+    } catch { return null }
 }
 
 async function more() {

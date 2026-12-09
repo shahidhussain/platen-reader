@@ -630,19 +630,33 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
         controller.requestNext = { [weak self] in self?.call("readAloudMore") }
         controller.onNothingToRead = { [weak self] in self?.state.readAloudFoundNoText += 1 }
         controller.onPageWithoutWords = { [weak self] in self?.state.readAloudPassedPageWithoutWords += 1 }
-        controller.mark = { [weak self] name in self?.call("readAloudMark", name) }
+        controller.mark = { [weak self] name in
+            self?.call("readAloudMark", name)
+            self?.noteReadAloudPlace(name)
+        }
         controller.markWord = { [weak self] name, start, length in self?.call("readAloudWord", name, start, length) }
         controller.showPicture = { [weak self] name, answer in self?.readAloudShowPicture(name, answer: answer) }
         readAloud = controller
         controller.start()
         state.readAloud = .starting
-        call("readAloudStart")
+        // From the sentence read last, if it is on this page (else the
+        // page's first word).
+        call("readAloudStart", record?.readAloudPlace ?? "")
+    }
+
+    /// The sentence being read, kept with the book's place.
+    private func noteReadAloudPlace(_ cfi: String) {
+        guard var record, record.readAloudPlace != cfi else { return }
+        record.readAloudPlace = cfi
+        self.record = record
+        PositionStore.shared.scheduleSave(record) // debounced
     }
 
     func pauseReadAloud() { readAloud?.pause() }
     func skipReadAloud(by delta: Int) { readAloud?.skipParagraph(by: delta) }
     func holdReadAloudPage() { if readAloud != nil { call("readAloudHold") } }
     func resumeReadAloud() { readAloud?.resume() }
+    func changeReadAloudSpeed(_ speed: Double) { readAloud?.changeSpeed(speed) }
 
     func stopReadAloud() {
         guard let readAloud else { return }

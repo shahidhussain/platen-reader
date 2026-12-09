@@ -78,6 +78,8 @@ final class ReadAloudStarter {
     private var noTextWatch: AnyCancellable?
     /// Watches for pages with no words that reading moves past.
     private var pageWithoutWordsWatch: AnyCancellable?
+    /// Watches the speed (the speaker's menu, or Settings) while reading.
+    private var speedWatch: AnyCancellable?
 
     init(state: ReaderState, host: ReadAloudHost) {
         self.state = state
@@ -91,6 +93,16 @@ final class ReadAloudStarter {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 self?.host?.readAloudNotice(String(localized: "No readable text, moving to the next page"))
+            }
+        // A new speed is heard at once in the window reading aloud.
+        speedWatch = ReadAloudSettings.shared.$speed
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] speed in
+                guard let self, self.state.readAloud != .off else { return }
+                log.info("read aloud: speed \(speed, privacy: .public)")
+                self.source?.changeReadAloudSpeed(speed)
             }
     }
 

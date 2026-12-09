@@ -222,6 +222,33 @@ final class ReadAloudTests: XCTestCase {
         XCTAssertEqual(controller.phase, .starting)
     }
 
+    /// A new speed is heard at once: the sentence being read starts again at
+    /// it (the voice may have made the next ones at the old speed). Chosen
+    /// while paused, it waits for the pause to end.
+    func testANewSpeedStartsTheSentenceAgain() {
+        let engine = FakeEngine()
+        let controller = ReadAloudController(engine: engine, language: "en", lookahead: 1)
+        controller.requestNext = {}
+        controller.start()
+        controller.receive(block(["One.", "Two.", "Three."]))
+        engine.startNext()
+        engine.finishCurrent() // "One." heard
+        engine.startNext()     // "Two." being read
+        controller.changeSpeed(1.25)
+        XCTAssertEqual(engine.speed, 1.25)
+        XCTAssertTrue(engine.stopped)
+        XCTAssertEqual(engine.queue.map(\.text), ["Two.", "Three."], "again from the sentence being read")
+
+        engine.startNext()
+        controller.pause()
+        let given = engine.texts.count
+        controller.changeSpeed(0.9)
+        XCTAssertEqual(engine.texts.count, given, "nothing again while paused")
+        controller.resume()
+        XCTAssertEqual(engine.queue.map(\.text), ["Two.", "Three."], "again once the pause ends")
+        XCTAssertEqual(engine.speed, 0.9)
+    }
+
     /// The lock screen's next and previous move a paragraph at a time in a
     /// book (the reader asked, 24 Nov 2026): next goes on from the next
     /// paragraph; previous goes back to the start of this one, or to the one
