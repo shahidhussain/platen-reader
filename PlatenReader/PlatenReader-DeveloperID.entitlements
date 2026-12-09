@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- The direct-download (DMG) build's entitlements, used by release.yml only
+     when the repository has a Developer ID provisioning profile
+     (DEVELOPER_ID_PROFILE_BASE64; docs/updates.md, "iCloud"). Without one the
+     app is signed with none, as before, and does not sync.
+     - ubiquity-kvstore-identifier: iCloud key-value storage, only for the
+       reading position shared with the reader's other devices
+       (Shared/PositionSync.swift). The same store as the iOS and Mac App
+       Store apps' (team ID + the shared bundle ID).
+     - application-identifier and team-identifier: what a Developer ID app
+       using iCloud must say about itself, matching its profile.
+     TEAM_ID is filled in by release.yml. Not sandboxed: this build never was. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.application-identifier</key>
+	<string>TEAM_ID.org.platenreader.PlatenReader</string>
+	<key>com.apple.developer.team-identifier</key>
+	<string>TEAM_ID</string>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>TEAM_ID.org.platenreader.PlatenReader</string>
+</dict>
+</plist>

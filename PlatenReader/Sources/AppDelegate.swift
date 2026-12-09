@@ -1,4 +1,5 @@
 import AppKit
+import SystemConfiguration
 import WebKit
 
 /// App lifecycle: builds the menu bar, warms WebKit, keeps to one running
@@ -21,6 +22,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // for it (spec: "Warm the WebKit content process at launch").
         WebViewWarmer.warm()
         installCloseShortcut()
+        // What the reader's other devices call this Mac when offering its
+        // reading place ("Continue from Studio Mac at 62%?"; PositionSync):
+        // its name in System Settings › General › Sharing.
+        PositionSync.deviceName = (SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
     }
 
     /// Help › Send Feedback…: an email to support (ProblemMail).

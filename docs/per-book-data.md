@@ -49,7 +49,37 @@ Platen stores one JSON file per book:
 - **PDFs** use the same file. The key uses `pdf:<document ID>` (the first part of the PDF trailer's `/ID`) in place of the OPF identifier. `lastPage` is the page shown when last read (counting from 0), `lastZoom` the zoom if the reader zoomed (absent when the page was fitted to the window), and each bookmark's `cfi` is `page:<index>`. `lastCFI` is not used.
 - Older files may have `readingMode` (`paginated` or `scrolled`). It is ignored: scroll or pages is one setting for every book.
 - Writes are atomic: Platen writes a temporary file and renames it over the old one. Saves after page turns are debounced by 0.75 s; closing the window saves immediately.
-- Settings > Advanced > Clear deletes the whole `books` folder.
+- `lastRead` is when the reader last moved to a new place in the book (not merely opened it), and `lastFraction` how far through the book that place is (0–1). Both are optional, and are kept to weigh this device's place against one read on another device (below).
+- Settings > Advanced > Clear deletes the whole `books` folder, and the places shared through iCloud (below).
+
+## Cross-device position (iCloud)
+
+At the reader's request (8 Dec 2026), the last place in each book is shared between the reader's devices (iPhone, iPad, Mac) through iCloud key-value storage: a small store the system keeps in step between every device signed in to the same iCloud account. There is no login and no server: the device's own iCloud account is used, and the system's iCloud service does the syncing, so the app opens no connection of its own. With no iCloud account, or the setting off, nothing is read or written and books open where this device left them, as before. Bookmarks, highlights and everything else stay on each device.
+
+One entry per book, under the same key as its local file (so the same book matches on every device wherever its file is kept):
+
+```
+"pos.<key>" → {"p":"epubcfi(/6/14!/4/2/10/1:364)","f":0.6235,"t":1765190000,"d":"iPhone","i":"3fa9c1d2"}
+```
+
+- `p` is the place: the EPUB's CFI, or `page:<index>` for a PDF (with `z`, the zoom, when the reader zoomed).
+- `f` is how far through the book (0–1, to four places), for the question below.
+- `t` is when the reader reached that place (seconds since 1970).
+- `d` is the device's name: on iOS its kind (`iPhone`, `iPad`), as iOS gives apps no other; on a Mac its name from System Settings › General › Sharing.
+- `i` is a short random number for this installation of the app, made once, so a device never offers its own place back to itself.
+
+An entry is about 150 bytes. Apple allows 1 MB and 1,024 keys for an app, so only the 500 most recently read books are kept: writing a new one removes the oldest (by `t`). Apple also limits how often an app may write, so a place is written when the book closes, when the app goes to the background or another app comes forward, and at most every 30 seconds while reading. The local file is still saved 0.75 s after each page turn, as before.
+
+What happens when a book opens:
+
+- No shared place (or one from this device): it opens where this device left it.
+- This device has never opened the book: it opens at the shared place, without asking.
+- The shared place is newer than this device's own (`lastRead`, else `lastOpened`) and somewhere else (another page of a PDF; half a percent or more of a book, about two pages of a novel): the book opens where this device left it and asks "Continue from iPhone at 62%?", with Continue and Stay. The page does not move until the reader chooses; Continue is a jump like any other, so Back returns. The same question comes if a newer place arrives while the book is open.
+- Opening a book is not reading it: nothing is shared or dated until the reader moves to another page, and nothing while the question is waiting, so opening a book at an old place here never overwrites a newer one from another device.
+
+Settings › Sync Reading Position with iCloud (on by default; in the Mac's Settings › Advanced) turns it off. Settings › Advanced › Clear removes the shared places along with the local files. Automated runs (`PLATEN_TEST_HOME`) keep the shared places in memory, never in iCloud.
+
+The iOS app, the Mac App Store build and the direct-download build share one store (`com.apple.developer.ubiquity-kvstore-identifier`: the team ID and the bundle ID they all use). Everyday Debug builds of the Mac app are signed ad hoc, which cannot carry iCloud, so they do not sync; the direct-download build syncs only when it is signed with a Developer ID profile allowing iCloud (docs/updates.md, "iCloud").
 
 ## Recents (iOS and Mac)
 

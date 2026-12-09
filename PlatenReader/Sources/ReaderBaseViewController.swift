@@ -126,6 +126,14 @@ class ReaderBaseViewController: NSViewController, NSMenuItemValidation {
             .sink { [weak self] flow in self?.commands.followFlowSetting(flow) }
             .store(in: &cancellables)
 
+        // Switching to another app: the place is saved, and goes to iCloud
+        // (PositionSync) for the reader's other devices.
+        NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)
+            .sink { [weak self] _ in self?.savePositionNow() }
+            .store(in: &cancellables)
+        // "Continue from iPhone at 62%?" (ReaderBaseViewController+PositionOffer).
+        watchPositionOffers()
+
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self, !self.hasShownPage, self.failureHost == nil else { return }
             self.loadingWasShown = true

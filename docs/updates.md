@@ -97,3 +97,39 @@ candidate is newer than an earlier one even with the same version.
    copy is ever pointed at a test build afterwards. (Until the first real
    release only test candidates look at the appcast, so testing against
    the real address affects nobody.)
+
+## iCloud (reading position across devices)
+
+The reading position is shared between the reader's devices through iCloud
+key-value storage (docs/per-book-data.md, "Cross-device position"). iCloud
+is a restricted entitlement: a Developer ID app may use it (Apple's
+"Supported capabilities (macOS)" table allows iCloud key-value storage for
+Developer ID), but only with a Developer ID provisioning profile inside the
+app that allows it. Without one, macOS refuses to open an app claiming it.
+So `release.yml` adds the entitlement and the profile together, and only
+when the `DEVELOPER_ID_PROFILE_BASE64` secret is set; without it the build
+is exactly as before and simply does not sync.
+
+Setting it up, once:
+
+1. In Certificates, Identifiers & Profiles › Identifiers, open the App ID
+   `org.platenreader.PlatenReader` and turn on **iCloud** (key-value
+   storage needs nothing more; no containers). The iOS and Mac App Store
+   builds use the same App ID, so this is needed for them too (Xcode's
+   automatic signing may do it when it next signs them).
+2. Profiles › + › **Developer ID** (under Distribution), for that App ID and
+   the Developer ID Application certificate the releases are signed with.
+   Download it.
+3. `base64 -i <profile>.provisionprofile | pbcopy`, and save it as the
+   repository secret `DEVELOPER_ID_PROFILE_BASE64`.
+4. Make a release candidate and check, on two devices signed in to the same
+   iCloud account, that a place read on one is offered on the other.
+
+The profile expires with the Developer ID certificate it names. Before then,
+make a new profile with the new certificate and replace the secret: a copy
+whose profile has expired may refuse to open, so a release made with the new
+one must be out (and offered by Sparkle) before the old one expires.
+Sparkle replaces the whole app on update, profile included, and checks the
+update by its EdDSA signature and the same Developer ID team, so nothing else
+changes.
+

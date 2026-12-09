@@ -47,6 +47,8 @@ struct ReaderSettingsView: View {
                 }
                 ReadAloudSettingsSection()
                 OfflineSettingsSection()
+                // Reading position shared with the reader's other devices.
+                PositionSyncSettingsSection()
                 Section {
                     Button("Clear Reading Positions and Bookmarks…", role: .destructive) { confirmClear = true }
                 } footer: {
@@ -119,7 +121,10 @@ struct ReaderSettingsView: View {
             }
             .confirmationDialog("Clear all reading positions and bookmarks?", isPresented: $confirmClear,
                                 titleVisibility: .visible) {
-                Button("Clear", role: .destructive) { try? PositionStore.shared.removeAll() }
+                Button("Clear", role: .destructive) {
+                    try? PositionStore.shared.removeAll()
+                    PositionSync.shared.clear() // the places shared through iCloud too
+                }
             } message: {
                 Text("This cannot be undone.")
             }

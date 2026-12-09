@@ -108,13 +108,34 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
         self.state = state
         self.document = loaded.document
         self.reopen = loaded.reopen
-        var record = PositionStore.shared.load(key: loaded.key)
+        let saved = PositionStore.shared.load(key: loaded.key)
+        var record = saved
             ?? BookRecord(key: loaded.key, uniqueIdentifier: loaded.documentID.map { "pdf:" + $0 },
                           fingerprint: loaded.fingerprint)
+        // The page read on another device (iCloud, PositionSync), weighed
+        // against this device's own before this opening is recorded: on a
+        // device that has never opened the PDF, start there; if it is newer
+        // and elsewhere, open here as before and ask (`state.positionOffer`).
+        let local = saved?.lastPage.map {
+            LocalPosition(position: Self.href(page: $0), fraction: saved?.lastFraction,
+                          time: saved?.lastRead ?? saved?.lastOpened)
+        }
+        switch PositionSync.shared.decision(forKey: loaded.key, local: local) {
+        case .jump(let cloud):
+            if let page = Self.page(of: cloud.position) {
+                record.lastPage = page
+                record.lastZoom = cloud.zoom
+            }
+        case .offer(let cloud) where Self.page(of: cloud.position) != nil:
+            state.positionOffer = cloud
+        default:
+            break
+        }
         record.lastKnownPath = url.path
         record.lastOpened = Date()
         self.record = record
         super.init()
+        watchForOtherDevices()
         document.delegate = self
 
         let attributes = document.documentAttributes ?? [:]
@@ -224,11 +245,56 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
 
         record.lastPage = index
         record.lastZoom = zoom
+        record.lastFraction = fraction(ofPage: index)
+        // Shared through iCloud once the reader has moved off the page the
+        // PDF opened at (opening at an old page here must not overwrite a
+        // newer one from another device), and not while another device's
+        // page is being offered.
+        if openingPage == nil { openingPage = index }
+        if index != openingPage { hasMovedSinceOpening = true }
+        if hasMovedSinceOpening, state.positionOffer == nil {
+            record.lastRead = Date()
+            PositionSync.shared.note(key: record.key, position: Self.href(page: index), zoom: zoom,
+                                     fraction: fraction(ofPage: index))
+        }
         PositionStore.shared.scheduleSave(record)
     }
 
     func saveNow() {
         PositionStore.shared.saveNow(record)
+        PositionSync.shared.flush(key: record.key) // the window is closing, or the app stepping back
+    }
+
+    // MARK: - The page on other devices (PositionSync)
+
+    private var openingPage: Int?
+    private var hasMovedSinceOpening = false
+    private var syncObserver: NSObjectProtocol?
+
+    /// A page index from a place (`page:<index>`), within the document.
+    private static func page(of position: String) -> Int? {
+        position.hasPrefix("page:") ? Int(position.dropFirst(5)) : nil
+    }
+
+    /// A newer page arriving from another device while the PDF is open is
+    /// offered too.
+    private func watchForOtherDevices() {
+        syncObserver = NotificationCenter.default.addObserver(
+            forName: PositionSync.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self, (note.userInfo?["keys"] as? [String])?.contains(self.record.key) == true else { return }
+            let local = LocalPosition(position: Self.href(page: self.record.lastPage ?? 0),
+                                      fraction: self.record.lastFraction,
+                                      time: self.record.lastRead ?? self.record.lastOpened)
+            if case .offer(let cloud) = PositionSync.shared.decision(forKey: self.record.key, local: local),
+               Self.page(of: cloud.position) != nil, cloud != self.state.positionOffer {
+                self.state.positionOffer = cloud
+            }
+        }
+    }
+
+    deinit {
+        if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
     }
 
     /// A jump through the contents, a bookmark, a search result or the

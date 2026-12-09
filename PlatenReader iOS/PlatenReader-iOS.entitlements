@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What the iOS app may do beyond the ordinary (set in Config/Shared.xcconfig).
+     - ubiquity-kvstore-identifier: iCloud key-value storage, used only for
+       the reading position shared with the reader's other devices
+       (Shared/PositionSync.swift, docs/per-book-data.md). The same store as
+       the Mac app's (team ID + the bundle ID both apps share), so the two
+       see each other's places. The system's iCloud service syncs it; the
+       app opens no connection of its own. -->
+<plist version="1.0">
+<dict>
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
+</dict>
+</plist>

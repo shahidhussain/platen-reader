@@ -10,6 +10,10 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // (DiagnosticLog), and logs to it any moment the app is too busy to
         // answer a tap (HangWatch).
         DiagnosticLog.shared.start()
+        // What the reader's other devices call this one when offering its
+        // reading place ("Continue from iPad at 62%?"; PositionSync): the
+        // kind of device, as iOS gives apps no other name for it.
+        PositionSync.deviceName = UIDevice.current.model
         // Folders on this device are "On My iPad" on an iPad, as Files says.
         if UIDevice.current.userInterfaceIdiom == .pad {
             StoragePlace.thisDevice = String(localized: "On My iPad")

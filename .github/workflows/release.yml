@@ -21,6 +21,12 @@
 #   SPARKLE_ED_PRIVATE_KEY     Sparkle's private EdDSA key (generate_keys -x;
 #                              docs/updates.md). Optional: without it the
 #                              release has no appcast, and no update is offered
+#   DEVELOPER_ID_PROFILE_BASE64  a Developer ID provisioning profile for
+#                              org.platenreader.PlatenReader with iCloud
+#                              (key-value storage) on, base64. Optional:
+#                              without it the app has no iCloud entitlement
+#                              and does not sync reading positions
+#                              (PositionSync; docs/updates.md, "iCloud")
 #
 # Notarisation is Apple scanning the app and vouching for it, so that macOS
 # opens it without a warning; stapling attaches that ticket to the app so it
@@ -78,6 +84,7 @@ jobs:
       - name: Build and sign
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          PROFILE_BASE64: ${{ secrets.DEVELOPER_ID_PROFILE_BASE64 }}
         run: |
           NAME="${TAG#v}"; VERSION="${NAME%%-*}"
           xcodebuild -project PlatenReader.xcodeproj -scheme PlatenReader \
@@ -102,6 +109,28 @@ jobs:
             "${SIGN[@]}" "$FW/Versions/B/Updater.app"
             "${SIGN[@]}" "$FW"
             "${SIGN[@]}" --preserve-metadata=entitlements "$APP"
+          fi
+          # iCloud key-value storage, for the reading position shared with
+          # the reader's other devices (PositionSync), when there is a
+          # Developer ID profile allowing it. iCloud is a restricted
+          # entitlement: the profile, inside the app, is what lets macOS
+          # accept it, so the two go in together or not at all (an app
+          # claiming it without the profile would not open).
+          if [ -n "${PROFILE_BASE64:-}" ]; then
+            PROFILE="$APP/Contents/embedded.provisionprofile"
+            echo "$PROFILE_BASE64" | base64 --decode > "$PROFILE"
+            security cms -D -i "$PROFILE" > "$RUNNER_TEMP/profile.plist"
+            if ! /usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.ubiquity-kvstore-identifier" \
+                "$RUNNER_TEMP/profile.plist" > /dev/null 2>&1; then
+              echo "::error::The Developer ID profile does not allow iCloud key-value storage"; exit 1
+            fi
+            sed "s/TEAM_ID/$TEAM_ID/g" PlatenReader/PlatenReader-DeveloperID.entitlements > "$RUNNER_TEMP/app.entitlements"
+            codesign --force --sign "Developer ID Application" --options runtime --timestamp \
+              --entitlements "$RUNNER_TEMP/app.entitlements" "$APP"
+            codesign -d --entitlements - "$APP" 2>/dev/null | grep -q ubiquity-kvstore-identifier \
+              || { echo "::error::The app was not signed with the iCloud entitlement"; exit 1; }
+          else
+            echo "::notice::No Developer ID profile: this build does not sync reading positions through iCloud"
           fi
           codesign --verify --deep --strict --verbose=2 "$APP"
           # Xcode adds get-task-allow (debugger access) unless told not to

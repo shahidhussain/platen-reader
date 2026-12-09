@@ -84,6 +84,10 @@ final class ReaderState: ObservableObject {
     @Published var chapterHref: String?
     @Published var fraction: Double = 0
     @Published var pagesLeftInChapter: Int?
+    /// A newer place in this book read on another device, to offer ("Continue
+    /// from iPhone at 62%?"; PositionSync). Each app asks while it is set,
+    /// and the page stays where it is until the reader answers.
+    @Published var positionOffer: CloudPosition?
     /// Where each section starts, as a fraction of the book (slider ticks).
     @Published var sectionFractions: [Double] = []
     /// Chapter title for each section (slider label while dragging).
