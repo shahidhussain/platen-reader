@@ -219,19 +219,31 @@ enum FolderFans {
         for entry in listing.prefix(4000) {
             if entry.kind == .folder { continue }
             guard let type = BookFileType(entry.url), type != .text else { continue }
-            let key: String
-            if entry.isDownloaded {
-                guard let size = entry.size, let modified = entry.modified else { continue }
-                // The path as the cover cache keys it (`standardizedFileURL`),
-                // worked out without the disk.
-                key = CoverCache.key(path: FolderScanner.standardPath(entry.url), size: size, modified: modified)
-            } else {
-                key = CoverCache.key(path: "icloud-thumbnail:" + FolderScanner.canonicalPath(entry.url), size: 0,
-                                     modified: entry.modified ?? .distantPast)
-            }
+            guard let key = coverKey(for: entry) else { continue }
             found.append(Candidate(name: entry.name, key: key, isPDF: type == .pdf))
         }
         return found
+    }
+
+    /// The key a book's cover is kept under in `CoverCache`, worked out
+    /// from its saved listing without the disk; nil if the listing lacks
+    /// its size or date.
+    ///
+    /// The cover was saved under `CoverCache.key(for:)`, whose path is
+    /// `standardizedFileURL`'s, and that drops "/private" from
+    /// "/private/var/…" and "/private/tmp/…". On an iPhone or iPad every
+    /// folder (On My iPhone, iCloud Drive, a network share) is under
+    /// "/private/var", so this must drop it too (`canonicalPath`): with the
+    /// plain path (`standardPath`, from 22 Nov 2026) no key matched, and
+    /// every fan fell back to the folder glyph ("554 books to look at, 0
+    /// picked" in the device's diagnostics; reported 9 Dec 2026).
+    nonisolated static func coverKey(for entry: FolderEntry) -> String? {
+        if entry.isDownloaded {
+            guard let size = entry.size, let modified = entry.modified else { return nil }
+            return CoverCache.key(path: FolderScanner.canonicalPath(entry.url), size: size, modified: modified)
+        }
+        return CoverCache.key(path: "icloud-thumbnail:" + FolderScanner.canonicalPath(entry.url), size: 0,
+                              modified: entry.modified ?? .distantPast)
     }
 
     private struct Pick: Sendable {
