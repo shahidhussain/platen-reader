@@ -260,6 +260,16 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
         PositionStore.shared.scheduleSave(record)
     }
 
+    /// Read aloud's sentence being read, as "page:offset" (`PDFReadAloud`).
+    var readAloudPlace: String? { record.readAloudPlace }
+
+    /// Keeps the sentence read aloud is reading with the PDF's place.
+    func noteReadAloudPlace(_ place: String) {
+        guard record.readAloudPlace != place else { return }
+        record.readAloudPlace = place
+        PositionStore.shared.scheduleSave(record) // debounced
+    }
+
     func saveNow() {
         PositionStore.shared.saveNow(record)
         PositionSync.shared.flush(key: record.key) // the window is closing, or the app stepping back

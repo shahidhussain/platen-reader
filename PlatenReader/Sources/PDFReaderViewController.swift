@@ -881,6 +881,7 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
 
 extension PDFReaderViewController: PDFReadAloudHost {
     var readAloudStartPage: Int { visiblePages.first ?? currentIndex }
+    var readAloudVisiblePages: [Int] { visiblePages }
 
     /// Turns to `index` when the voice reaches it, if it is not on screen.
     func readAloudShow(page index: Int) {

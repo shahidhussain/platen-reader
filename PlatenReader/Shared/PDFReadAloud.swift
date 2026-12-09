@@ -7,6 +7,8 @@ import PDFKit
 protocol PDFReadAloudHost: AnyObject {
     /// The first page on screen, where reading starts.
     var readAloudStartPage: Int { get }
+    /// Every page on screen (two side by side, or one).
+    var readAloudVisiblePages: [Int] { get }
     /// Shows `page`, if it is not on screen already.
     func readAloudShow(page: Int)
     /// Underlines these parts of the pages' text, in place of what was
@@ -29,6 +31,8 @@ final class PDFReadAloud: ReadAloudSource {
     private let reopen: @Sendable () -> PDFDocument?
     private var controller: ReadAloudController?
     private let reader: TextReader
+    /// Keeps the sentence being read with the PDF's place.
+    private weak var model: PDFReaderModel?
 
     /// What each sentence handed to the voice is, by its mark: where it
     /// starts in the stream, and the runs of page text it is made of.
@@ -40,12 +44,17 @@ final class PDFReadAloud: ReadAloudSource {
     /// Whether the page follows the voice; off once the reader moves the
     /// page themselves, until the next start (`holdReadAloudPage`).
     private var following = true
+    #if DEBUG
+    /// Logs the first sentence of the next reading, for checks.
+    private var logFirstSentence = false
+    #endif
 
     init(model: PDFReaderModel, host: PDFReadAloudHost) {
         state = model.state
         document = model.document
         reopen = model.reopen
         self.host = host
+        self.model = model
         reader = TextReader(pageCount: model.pageCount)
     }
 
@@ -65,6 +74,9 @@ final class PDFReadAloud: ReadAloudSource {
         generation += 1
         following = true
         sentences.removeAll()
+        #if DEBUG
+        logFirstSentence = true
+        #endif
         let controller = ReadAloudController(engine: engine, language: readAloudLanguage)
         controller.onPhase = { [weak self] phase in
             self?.state.readAloud = phase
@@ -86,7 +98,11 @@ final class PDFReadAloud: ReadAloudSource {
         self.controller = controller
         controller.start()
         state.readAloud = .starting
-        reader.begin(at: host?.readAloudStartPage ?? 0, reopen: reopen)
+        // From the sentence read last, if it begins on a page on screen
+        // (else the first page's top).
+        let resume = model?.readAloudPlace.flatMap(PDFReadAloud.place)
+            .flatMap { place in (host?.readAloudVisiblePages ?? []).contains(place.page) ? place : nil }
+        reader.begin(at: host?.readAloudStartPage ?? 0, resumeAt: resume, reopen: reopen)
         readMore()
     }
 
@@ -100,6 +116,7 @@ final class PDFReadAloud: ReadAloudSource {
         host?.readAloudUnderline([])
     }
     func resumeReadAloud() { controller?.resume() }
+    func changeReadAloudSpeed(_ speed: Double) { controller?.changeSpeed(speed) }
     func stopReadAloud() { controller?.stop() }
 
     private func ended() {
@@ -127,9 +144,25 @@ final class PDFReadAloud: ReadAloudSource {
                     return ReadAloudSentence(mark: mark, text: sentence.text)
                 }
             }
+            #if DEBUG
+            // Testing only (the text never goes in the diagnostics): where
+            // reading begins.
+            if self.logFirstSentence, let first = marked.first(where: { !$0.isPicture }) {
+                self.logFirstSentence = false
+                log.notice("step result: reads from: \(String(first.text.prefix(60)), privacy: .public)")
+            }
+            #endif
             controller.receive(ReadAloudBlock(language: nil, sentences: marked, isParagraph: false))
             if batch.atEnd { controller.endReached() }
         }
+    }
+
+    /// A kept read-aloud place ("12:340": page index 12, offset 340 in its
+    /// text).
+    nonisolated static func place(_ text: String) -> (page: Int, offset: Int)? {
+        let parts = text.split(separator: ":")
+        guard parts.count == 2, let page = Int(parts[0]), let offset = Int(parts[1]), page >= 0, offset >= 0 else { return nil }
+        return (page, offset)
     }
 
     /// The page of a picture's mark ("p12": page index 12).
@@ -145,6 +178,7 @@ final class PDFReadAloud: ReadAloudSource {
         guard following, let sentence = sentences[mark] else { return }
         if let first = PDFReadAloudText.ranges(in: sentence.runs, start: sentence.start, length: 1).first {
             host?.readAloudShow(page: first.page)
+            model?.noteReadAloudPlace("\(first.page):\(first.range.location)")
         }
         // Sentences already spoken are forgotten.
         if let number = Int(mark.dropFirst()) { sentences.removeValue(forKey: "s\(number - 40)") }
@@ -210,6 +244,9 @@ private final class TextReader: @unchecked Sendable {
     private var pageTexts: [Int: String] = [:]
     private var startOffset: Int?
     private var startPage = 0
+    /// Reading starts at this offset in `startPage`'s text (a sentence
+    /// read before), rather than at its top.
+    private var resumeOffset: Int?
     private var finished = false
 
     init(pageCount: Int) {
@@ -217,12 +254,15 @@ private final class TextReader: @unchecked Sendable {
     }
 
     /// Starts again from the beginning of `page` (and the sentence that runs
-    /// onto it from the page before).
-    func begin(at page: Int, reopen: @escaping @Sendable () -> PDFDocument?) {
+    /// onto it from the page before), or from `resumeAt`, a sentence's start
+    /// on a page on screen.
+    func begin(at page: Int, resumeAt: (page: Int, offset: Int)? = nil,
+               reopen: @escaping @Sendable () -> PDFDocument?) {
         queue.async {
             if self.document == nil { self.document = reopen() }
-            self.startPage = page
-            self.text = PDFReadAloudText(firstPage: max(0, page - 1))
+            self.startPage = resumeAt?.page ?? page
+            self.resumeOffset = resumeAt?.offset
+            self.text = PDFReadAloudText(firstPage: max(0, min(page, self.startPage) - 1))
             self.startOffset = nil
             self.finished = false
         }
@@ -245,6 +285,16 @@ private final class TextReader: @unchecked Sendable {
             pageTexts.removeValue(forKey: far)
         }
         return string
+    }
+
+    /// Where reading starts in the stream: `startPage`'s top, or the
+    /// sentence on it read before (`resumeOffset`).
+    private func startStreamOffset() -> Int? {
+        if let resumeOffset,
+           let run = text.runs.first(where: { $0.page == startPage && $0.pageOffset + $0.length > resumeOffset }) {
+            return run.stream + max(0, resumeOffset - run.pageOffset)
+        }
+        return text.streamOffset(ofPage: startPage)
     }
 
     private func readBatch() -> Batch {
@@ -272,12 +322,12 @@ private final class TextReader: @unchecked Sendable {
                 // sitting on it until the voice reaches them (reported on
                 // an iPhone, 29 Nov 2026).
                 if !words, index >= startPage {
-                    if startOffset == nil { startOffset = text.streamOffset(ofPage: startPage) }
+                    if startOffset == nil { startOffset = startStreamOffset() }
                     take(atEnd: true)
                     items.append(.picture(index))
                 }
                 text.addPage(pageText(index), edgeLines: edges)
-                if startOffset == nil, index >= startPage { startOffset = text.streamOffset(ofPage: startPage) }
+                if startOffset == nil, index >= startPage { startOffset = startStreamOffset() }
             }
             take(atEnd: text.nextPage >= pageCount)
             if atEnd {

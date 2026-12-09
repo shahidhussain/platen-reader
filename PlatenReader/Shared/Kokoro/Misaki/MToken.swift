@@ -23,6 +23,9 @@ class Underscore {
   var prespace: Bool
   /// A quality or confidence rating for the token metadata.
   var rating: Int?
+  /// Platen: the Penn tag to look the word up by, where the words around it
+  /// decide it (`KokoroTense`: "read" as past or present).
+  var pennTag: String? = nil
 
   /// Creates a new instance with optional linguistic metadata.
   /// - Parameters:
@@ -61,6 +64,7 @@ class Underscore {
       num_flags: other.num_flags,
       prespace: other.prespace,
       rating: other.rating)
+    self.pennTag = other.pennTag
   }
 }
 

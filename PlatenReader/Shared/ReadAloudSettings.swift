@@ -10,6 +10,11 @@ final class ReadAloudSettings: ObservableObject {
     /// The speeds offered: slower and faster than normal.
     static let speeds: [Double] = [0.75, 0.9, 1, 1.1, 1.25, 1.5]
 
+    /// A speed as the menus show it: "1×", "1.25×".
+    static func speedText(_ speed: Double) -> String {
+        speed.formatted(.number.precision(.fractionLength(0...2))) + "×"
+    }
+
     private let defaults = AppDefaults.store
 
     /// English books: Apple's voices or the natural voice, or not yet chosen.

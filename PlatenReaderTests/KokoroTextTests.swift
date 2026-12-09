@@ -10,7 +10,7 @@ final class KokoroTextTests: XCTestCase {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // A tiny pack: two words in Misaki's lexicons, a few in CMUdict,
         // and the symbols Kokoro knows.
-        let gold = #"{"hello": "həlˈO", "world": "wˈɜɹld", "the": "ðə"}"#
+        let gold = #"{"hello": "həlˈO", "world": "wˈɜɹld", "the": "ðə", "read": {"ADJ": "ɹˈɛd", "DEFAULT": "ɹˈid", "VBD": "ɹˈɛd", "VBN": "ɹˈɛd", "VBP": "ɹˈɛd"}}"#
         let goldGB = #"{"hello": "həlˈQ", "world": "wˈɜːld", "the": "ðə"}"#
         for (name, json) in [("us_gold", gold), ("gb_gold", goldGB), ("us_silver", "{}"), ("gb_silver", "{}")] {
             try json.write(to: folder.appendingPathComponent("\(name).json"), atomically: true, encoding: .utf8)
@@ -105,6 +105,17 @@ final class KokoroTextTests: XCTestCase {
         let text = try XCTUnwrap(KokoroText(pack: folder, british: false))
         XCTAssertEqual(text.phonemes("A hello."), "ɐ həlˈO.")
         XCTAssertTrue(text.phonemes("hello a world").contains("ɐ wˈɜɹld"))
+    }
+
+    /// "read" is "red" in the past and "reed" in the present, as the words
+    /// around it say (`KokoroTense`; the reader heard "reed" for both,
+    /// 9 Dec 2026).
+    func testReadIsSaidByItsTense() throws {
+        let text = try XCTUnwrap(KokoroText(pack: folder, british: false))
+        XCTAssertTrue(text.phonemes("She read the world.").contains("ɹˈɛd"))
+        XCTAssertTrue(text.phonemes("I have read the world.").contains("ɹˈɛd"))
+        XCTAssertTrue(text.phonemes("I want to read the world.").contains("ɹˈid"))
+        XCTAssertTrue(text.phonemes("Read the world.").contains("ɹˈid"))
     }
 
     /// A hyphen inside a word ("hello-world") joins its parts with a plain

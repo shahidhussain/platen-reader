@@ -136,7 +136,11 @@ final class Lexicon {
     word = String(word.map { unicodeNumericIfNeeded($0) } )
     
     let stress: Double? = (word == word.lowercased() ? nil : (word == word.uppercased() ? capStresses.1 : capStresses.0))
-    let res = getWord(word, tag: token.tag, stress: stress, ctx: ctx)
+    // Platen: the tense its context gives ("read" as "red"), for this word
+    // only (`KokoroTense`).
+    let wordCtx = TokenContext(futureVowel: ctx.futureVowel, futureTo: ctx.futureTo)
+    wordCtx.pennTag = token.`_`.pennTag
+    let res = getWord(word, tag: token.tag, stress: stress, ctx: wordCtx)
     if let phoneme = res.phoneme {
       return (Lexicon.applyStress(appendCurrency(phoneme, currency: token.`_`.currency), stress: token.`_`.stress), res.rating)
     } else if isNumber(word: word, is_head: token.`_`.is_head) {
@@ -279,7 +283,11 @@ final class Lexicon {
       if let ctx = ctx, ctx.futureVowel == nil, phonemeDict["None"] != nil {
         t = "XX"
       }
-      phoneticString = phonemeDict[t ?? "DEFAULT"] ?? phonemeDict["DEFAULT"] ?? nil
+      if let fine = ctx?.pennTag, let chosen = phonemeDict[fine] ?? nil {
+        phoneticString = chosen
+      } else {
+        phoneticString = phonemeDict[t ?? "DEFAULT"] ?? phonemeDict["DEFAULT"] ?? nil
+      }
     }
     
     if phoneticString == nil || (isNNP == true && !(phoneticString as? String ?? "").contains(Lexicon.primaryStress)) {

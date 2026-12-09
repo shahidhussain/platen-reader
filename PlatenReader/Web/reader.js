@@ -428,7 +428,7 @@ window.platen = {
     // iOS: the controls are up (or not). Their location line covers the
     // page number, so the page number steps aside meanwhile.
     // Read aloud (modules/readaloud.js): Swift speaks, this supplies text.
-    readAloudStart: () => readAloud.start(),
+    readAloudStart: from => readAloud.start(from),
     readAloudMore: () => readAloud.more(),
     readAloudMark: name => readAloud.mark(name),
     readAloudWord: (name, start, length) => readAloud.word(name, start, length),

@@ -41,6 +41,9 @@ protocol ReadAloudSource: AnyObject {
     func pauseReadAloud()
     func resumeReadAloud()
     func stopReadAloud()
+    /// The reader chose another speed while reading: heard from the
+    /// sentence being read.
+    func changeReadAloudSpeed(_ speed: Double)
     /// Skips a paragraph forward (1) or back (-1) (the lock screen's next
     /// and previous; a sentence in a PDF, whose paragraphs are not known).
     func skipReadAloud(by delta: Int)
@@ -420,6 +423,13 @@ final class ReadAloudController {
 
     func resume() {
         guard phase == .paused else { return }
+        // The speed was changed while paused: the sentence starts again at
+        // the new one.
+        if respeakOnResume {
+            respeakOnResume = false
+            engine.stop()
+            return readFromQueue()
+        }
         engine.resume()
         phase = order.isEmpty ? .starting : .playing
         // The picture's linger ended while paused: on from it now.
@@ -429,7 +439,30 @@ final class ReadAloudController {
         }
     }
 
+    /// The speed was changed while paused (see `changeSpeed`).
+    private var respeakOnResume = false
+
+    /// The reader chose another speed. The voice may already have made the
+    /// next sentences at the old one, so the sentence being read starts
+    /// again, at the new speed, at once (or when a pause ends).
+    func changeSpeed(_ speed: Double) {
+        engine.speed = speed
+        switch phase {
+        case .off:
+            return
+        case .paused:
+            respeakOnResume = !order.isEmpty
+        case .playing, .starting:
+            // Nothing being spoken (waiting for text, or on a picture page):
+            // what comes next is made at the new speed anyway.
+            guard !order.isEmpty, !atPicture else { return }
+            engine.stop()
+            readFromQueue()
+        }
+    }
+
     func stop() {
+        respeakOnResume = false
         engine.stop()
         forgetPictures()
         queued.removeAll()

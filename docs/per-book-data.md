@@ -49,6 +49,7 @@ Platen stores one JSON file per book:
 - **PDFs** use the same file. The key uses `pdf:<document ID>` (the first part of the PDF trailer's `/ID`) in place of the OPF identifier. `lastPage` is the page shown when last read (counting from 0), `lastZoom` the zoom if the reader zoomed (absent when the page was fitted to the window), and each bookmark's `cfi` is `page:<index>`. `lastCFI` is not used.
 - Older files may have `readingMode` (`paginated` or `scrolled`). It is ignored: scroll or pages is one setting for every book.
 - Writes are atomic: Platen writes a temporary file and renames it over the old one. Saves after page turns are debounced by 0.75 s; closing the window saves immediately.
+- `readAloudPlace` is the sentence read aloud was reading last (a book's CFI, or a PDF's `page:offset` in that page's text). Pressing the speaker on the page it is on starts from it, not from the page's top, so leaving a book while listening and coming back carries on where the voice was. Optional; it stays on this device (it is not part of the place shared through iCloud).
 - `lastRead` is when the reader last moved to a new place in the book (not merely opened it), and `lastFraction` how far through the book that place is (0–1). Both are optional, and are kept to weigh this device's place against one read on another device (below).
 - Settings > Advanced > Clear deletes the whole `books` folder, and the places shared through iCloud (below).
 
@@ -120,6 +121,6 @@ It is plain text, one timestamped line per log entry at info level and above: a 
 
 ## Read aloud
 
-Read aloud keeps no per-book data. Its settings are global, like every other setting: an Apple voice chosen in Settings (`readAloudAppleVoice`; none means the best installed for each book's language), the speed (`readAloudSpeed`), and a flag per language once the note about better Apple voices has been shown (`readAloudVoiceNoteShown.<language>`). (`readAloudChoice` and `readAloudKokoroVoice` belong to the parked natural voice and are not set while it is parked.) See `docs/read-aloud.md`.
+Read aloud keeps one thing per book, the sentence it read last (`readAloudPlace`, above). Its settings are global, like every other setting: an Apple voice chosen in Settings (`readAloudAppleVoice`; none means the best installed for each book's language), the speed (`readAloudSpeed`), and a flag per language once the note about better Apple voices has been shown (`readAloudVoiceNoteShown.<language>`). (`readAloudChoice` and `readAloudKokoroVoice` belong to the parked natural voice and are not set while it is parked.) See `docs/read-aloud.md`.
 
 Portability between apps is not a goal. The format is documented so people can inspect, back up or delete their own data.

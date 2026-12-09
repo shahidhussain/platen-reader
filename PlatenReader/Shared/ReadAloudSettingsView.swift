@@ -101,7 +101,7 @@ struct ReadAloudSettingsSection: View {
         Button("Play Sample") { sampler.play(voice: settings.appleVoice, speed: settings.speed) }
         Picker("Speed", selection: $settings.speed) {
             ForEach(ReadAloudSettings.speeds, id: \.self) { speed in
-                Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                Text(ReadAloudSettings.speedText(speed)).tag(speed)
             }
         }
     }
@@ -162,7 +162,7 @@ struct ReadAloudSettingsSection: View {
         }
         Picker("Speed", selection: $settings.speed) {
             ForEach(ReadAloudSettings.speeds, id: \.self) { speed in
-                Text(speed.formatted(.number.precision(.fractionLength(0...2))) + "×").tag(speed)
+                Text(ReadAloudSettings.speedText(speed)).tag(speed)
             }
         }
     }
