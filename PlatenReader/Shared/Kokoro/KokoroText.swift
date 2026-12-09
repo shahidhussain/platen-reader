@@ -35,7 +35,56 @@ final class KokoroText {
     ///   a space, so a little pause followed every such word (the reader
     ///   heard pauses "here and there", 25 Nov 2026).
     /// - "%" is said: "20%" is "20 percent". Misaki left it out.
+    /// - A day beside a month's name is said as a date: "23 July" and
+    ///   "July 23" as "twenty-third" (`withDateOrdinals`), as Apple's voices
+    ///   say them.
     static func spoken(_ text: String) -> (text: String, origin: [Int]) {
+        withDateOrdinals(plainSpoken(text))
+    }
+
+    /// Months as books write them, in full or shortened ("Sept.").
+    private static let monthPattern = "(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\\b\\.?"
+    /// "23 July" (the day first) and "July 23" (the month first): the day,
+    /// 1 to 31, not already "23rd", not part of a longer number ("July
+    /// 2024", "July 23,000").
+    private static let dayFirst = try! NSRegularExpression(
+        pattern: "\\b(?:[1-9]|[12][0-9]|3[01])(?=\\s+(?:of\\s+)?" + monthPattern + ")")
+    private static let monthFirst = try! NSRegularExpression(
+        pattern: "(?<=\\b" + monthPattern + "\\s)(?:[1-9]|[12][0-9]|3[01])\\b(?![0-9]|,[0-9]|\\.[0-9]|st|nd|rd|th)")
+
+    /// The ending that makes `day` an ordinal: "st", "nd", "rd" or "th".
+    static func ordinalSuffix(_ day: Int) -> String {
+        if (11...13).contains(day % 100) { return "th" }
+        switch day % 10 {
+        case 1: return "st"
+        case 2: return "nd"
+        case 3: return "rd"
+        default: return "th"
+        }
+    }
+
+    /// Adds "st", "nd", "rd" or "th" to a day beside a month's name, so
+    /// Misaki says it as an ordinal (it says "23rd" as "twenty-third"). The
+    /// added letters belong to the day's last digit, for the underline.
+    static func withDateOrdinals(_ spoken: (text: String, origin: [Int])) -> (text: String, origin: [Int]) {
+        let ns = spoken.text as NSString
+        let whole = NSRange(location: 0, length: ns.length)
+        let days = (dayFirst.matches(in: spoken.text, range: whole) + monthFirst.matches(in: spoken.text, range: whole))
+            .map(\.range).sorted { $0.location > $1.location }
+        guard !days.isEmpty else { return spoken }
+        var units = Array(spoken.text.utf16)
+        var origin = spoken.origin
+        for day in days {
+            guard let value = Int(ns.substring(with: day)) else { continue }
+            let end = day.location + day.length
+            let suffix = Array(ordinalSuffix(value).utf16)
+            units.insert(contentsOf: suffix, at: end)
+            origin.insert(contentsOf: Array(repeating: origin[end - 1], count: suffix.count), at: end)
+        }
+        return (String(decoding: units, as: UTF16.self), origin)
+    }
+
+    private static func plainSpoken(_ text: String) -> (text: String, origin: [Int]) {
         let units = Array(text.utf16)
         var out: [UInt16] = []
         var origin: [Int] = []

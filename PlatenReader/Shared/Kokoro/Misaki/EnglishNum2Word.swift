@@ -23,7 +23,11 @@ struct EnglishNum2Word {
     (1000, "thousand"), (100, "hundred"),
     (90, "ninety"), (80, "eighty"), (70, "seventy"),
     (60, "sixty"), (50, "fifty"), (40, "forty"),
-    (30, "thirty")
+    (30, "thirty"),
+    // Platen: twenty too. It was only among the low numbers, so 21 to 29
+    // had no tens ("23" was "-three", said "three": a reader heard "23 July"
+    // as "3 July", 9 Dec 2026).
+    (20, "twenty")
   ]
   
   private let lowNumWords = [
@@ -144,6 +148,14 @@ struct EnglishNum2Word {
     }
     
     // Handle thousands and higher
+    // Platen: millions and more before thousands, which otherwise matched
+    // first ("two thousand thousand" for 2,000,000).
+    for (value, word) in cards.sorted(by: { $0.key > $1.key }) where number >= value {
+      let quotient = number / value
+      let remainder = number % value
+      let quotientWord = toCardinal(quotient)
+      return remainder == 0 ? "\(quotientWord) \(word)" : "\(quotientWord) \(word), \(toCardinal(remainder))"
+    }
     for (value, word) in midNumWords.sorted(by: { $0.0 > $1.0 }) {
       if number >= value {
         let quotient = number / value

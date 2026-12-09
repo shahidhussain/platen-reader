@@ -532,6 +532,12 @@ The Mac reads aloud as iOS does, from the same shared code:
   carefully, it did not say…", read as "red"). A habitual present with no
   clue in the sentence ("They read every night") is taken as past too.
   Tests: `KokoroTenseTests`.
+- **Numbers from 21 to 29, and dates.** The natural voice said "23 July"
+  as "3 July": Misaki's number words (`EnglishNum2Word`) had no "twenty"
+  among the tens, so 21 to 29 (and 121, 1,025…) lost it ("-three"); a
+  million or more also came out as thousands of thousands. Both fixed. A
+  day beside a month's name ("23 July", "July 23, 1914") is now said as a
+  date, "twenty-third", as Apple's voices say it (`KokoroText.spoken`).
 - **Speed at hand.** The speaker's long press (the Mac: a right-click)
   lists the speeds, the one chosen ticked, above Stop Reading; Settings ›
   Read Aloud has them too. A new speed is heard at once: the sentence being
