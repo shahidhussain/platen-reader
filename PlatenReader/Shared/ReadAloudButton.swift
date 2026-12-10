@@ -11,13 +11,18 @@ struct ReadAloudButtonActions {
 /// The speaker button (on the overlay bar: iOS's bottom bar, in the middle;
 /// the Mac's bar): starts reading aloud from the current page; while reading, pauses
 /// and resumes. A long press (Mac: a right-click) offers the speed, and
-/// Stop Reading while reading. The usual player pattern (play and pause in
+/// while reading a sleep timer and Stop Reading. The usual player pattern (play and pause in
 /// one button), with the speaker as the way in; the speed is a press away
 /// for those who read by ear most of all, without a control of its own on
 /// the bar for everyone else (9 Dec 2026). Settings › Read Aloud has it too.
 struct ReadAloudButton: View {
     let phase: ReadAloudPhase
     let actions: ReadAloudButtonActions
+    /// The sleep timer chosen (`ReaderState.sleepTimer`).
+    @Binding var sleepTimer: ReadAloudSleepTimer?
+    /// Whether "End of Chapter" can be offered (the book or PDF has
+    /// chapters to go by).
+    var hasChapters = true
     @ObservedObject private var settings = ReadAloudSettings.shared
 
     var body: some View {
@@ -43,6 +48,21 @@ struct ReadAloudButton: View {
             }
             .pickerStyle(.inline)
             if phase != .off {
+                // A sleep timer, for those who listen in bed: a submenu
+                // that shows what is chosen ("Off", "30 minutes"), so the
+                // speeds stay one tap away and the menu stays short.
+                Picker(selection: $sleepTimer) {
+                    Text("Off").tag(ReadAloudSleepTimer?.none)
+                    ForEach(ReadAloudSleepTimer.times, id: \.self) { time in
+                        Text(time.label).tag(ReadAloudSleepTimer?.some(time))
+                    }
+                    if hasChapters {
+                        Text(ReadAloudSleepTimer.endOfChapter.label).tag(ReadAloudSleepTimer?.some(.endOfChapter))
+                    }
+                } label: {
+                    Label("Sleep Timer", systemImage: "moon.zzz")
+                }
+                .pickerStyle(.menu)
                 Button(role: .destructive, action: actions.stop) {
                     Label("Stop Reading", systemImage: "stop.fill")
                 }

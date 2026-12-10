@@ -31,6 +31,7 @@ struct ReaderSettingsView: View {
                         ForEach(PageTurnStyle.allCases) { Text($0.label).tag($0) }
                     }
                     Toggle("Show Pages Left in Chapter", isOn: $settings.showPagesLeftInChapter)
+                    Toggle("Show Time Left in Chapter", isOn: $settings.showTimeLeftInChapter)
                     // The explanation is the toggle's second line (the
                     // system's title-and-subtitle row), so it wraps beside
                     // the switch, which sits centred on both lines, instead

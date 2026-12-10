@@ -5,11 +5,15 @@ import Foundation
 /// Copies of favourite books kept on this device, so a favourite can be
 /// read when the place it lives is out of reach: a network share away from
 /// home, iCloud Drive or another cloud while offline, a drive not plugged
-/// in (the reader asked for it, 25 Nov 2026).
+/// in (the reader asked for it, 25 Nov 2026). And of books the reader chose
+/// to keep without making them favourites (a cover's menu, "Keep on This
+/// Device"; the `kept` list, 9 Dec 2026): those are copied whatever the
+/// setting below, and their copy goes when the reader chooses "Remove Copy"
+/// or takes the book off Recent Books.
 ///
-/// - Only favourites are copied, and only those kept somewhere other than
-///   this device: a book already on the device (On My iPhone, the app's own
-///   folder) needs no copy.
+/// - Only favourites and kept books are copied, and only those kept
+///   somewhere other than this device: a book already on the device (On My
+///   iPhone, the app's own folder) needs no copy.
 /// - A favourite is copied when it is marked, if its place answers then
 ///   (else the next time it does), and copied again when the original has
 ///   changed.
@@ -30,14 +34,16 @@ import Foundation
 /// can be made again.
 @MainActor
 final class OfflineCopies: ObservableObject {
-    static let shared = OfflineCopies(list: RecentList.favorites)
+    static let shared = OfflineCopies(list: RecentList.favorites, kept: RecentList.kept)
 
-    /// Favourites (by id) whose copy is on the device.
+    /// Favourites and kept books (by id) whose copy is on the device.
     @Published private(set) var copied: Set<RecentItem.ID> = []
     /// What the copies take up, in bytes (for Settings).
     @Published private(set) var bytes: Int64 = 0
 
     let list: RecentList
+    /// The books kept by the reader's own choice, favourites or not.
+    let kept: RecentList?
     let directory: URL
     private let defaults: UserDefaults
     /// Whether a favourite is kept somewhere it may not be reachable from,
@@ -53,9 +59,11 @@ final class OfflineCopies: ObservableObject {
 
     static let enabledKey = "keepFavouritesOffline"
 
-    init(list: RecentList, directory: URL = OfflineCopies.defaultDirectory, defaults: UserDefaults = AppDefaults.store,
+    init(list: RecentList, kept: RecentList? = nil, directory: URL = OfflineCopies.defaultDirectory,
+         defaults: UserDefaults = AppDefaults.store,
          needsCopy: @escaping (RecentItem) -> Bool = OfflineCopies.isKeptElsewhere) {
         self.list = list
+        self.kept = kept
         self.directory = directory
         self.defaults = defaults
         self.needsCopy = needsCopy
@@ -90,13 +98,15 @@ final class OfflineCopies: ObservableObject {
     /// once now.
     func start() {
         guard watches.isEmpty else { return }
-        list.$items
-            .map { $0.map(\.id) }
-            .removeDuplicates()
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in self?.sync() }
-            .store(in: &watches)
+        for watched in [list, kept].compactMap({ $0 }) {
+            watched.$items
+                .map { $0.map(\.id) }
+                .removeDuplicates()
+                .dropFirst()
+                .receive(on: RunLoop.main)
+                .sink { [weak self] _ in self?.sync() }
+                .store(in: &watches)
+        }
         NetworkStatus.shared.changed
             .debounce(for: .seconds(2), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.sync() }
@@ -110,13 +120,31 @@ final class OfflineCopies: ObservableObject {
     /// From what is known (`copied`, kept up to date by `measure`), not by
     /// asking the disk: it is asked as Home's tiles are drawn.
     func copyURL(for item: RecentItem) -> URL? {
-        copied.contains(item.id) ? fileURL(for: item) : nil
+        // Its own copy, or the one made for the same book on the other
+        // list (a favourite that is also kept has one copy, the kept one).
+        copied.contains(item.id) ? fileURL(for: item) : copyURL(forBookAt: item.path)
     }
 
     /// The copy of the book at `path` (as a list keeps it: Recent Books, a
-    /// folder), if it is a favourite with a copy.
+    /// folder), if it is a kept book or a favourite with a copy.
     func copyURL(forBookAt path: String) -> URL? {
-        list.item(at: RecentItem.pathURL(path)).flatMap(copyURL(for:))
+        let url = RecentItem.pathURL(path)
+        for owner in [kept, list] {
+            if let item = owner?.item(at: url), copied.contains(item.id) { return fileURL(for: item) }
+        }
+        return nil
+    }
+
+    /// What should have a copy now, each with the list it is on: the kept
+    /// books, and (with the setting on) the favourites that are not also
+    /// kept. Only those stored somewhere other than this device.
+    private var wanted: [(item: RecentItem, owner: RecentList)] {
+        let keptItems = (kept?.items ?? []).filter(needsCopy)
+        let keptPlaces = Set(keptItems.map { FolderScanner.canonicalPath(RecentItem.pathURL($0.path)) })
+        let favourites = isEnabled ? list.items.filter {
+            needsCopy($0) && !keptPlaces.contains(FolderScanner.canonicalPath(RecentItem.pathURL($0.path)))
+        } : []
+        return keptItems.map { ($0, kept ?? list) } + favourites.map { ($0, list) }
     }
 
     /// Whether `url` is one of the copies (opening one does not put it on
@@ -140,8 +168,8 @@ final class OfflineCopies: ObservableObject {
     /// setting off), and copies favourites that have none, or whose
     /// original has changed, from places that answer now.
     func sync() {
-        let wanted = isEnabled ? list.items.filter(needsCopy) : []
-        let wantedIDs = Set(wanted.map(\.id))
+        let wanted = self.wanted
+        let wantedIDs = Set(wanted.map(\.item.id))
         // Delete what is not wanted.
         let folders = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var deleted = 0
@@ -155,17 +183,17 @@ final class OfflineCopies: ObservableObject {
         if deleted > 0 { log.info("offline: \(deleted) copies deleted") }
         measure()
         // Copy what is wanted, in the background.
-        for item in wanted where !copying.contains(item.id) {
+        for (item, owner) in wanted where !copying.contains(item.id) {
             copying.insert(item.id)
-            Task { await self.fetch(item) }
+            Task { await self.fetch(item, on: owner) }
         }
     }
 
     /// Copies one favourite if its place answers and the copy is missing or
     /// older than the original.
-    private func fetch(_ item: RecentItem) async {
+    private func fetch(_ item: RecentItem, on owner: RecentList) async {
         defer { copying.remove(item.id) }
-        let answer = await list.reachability(of: item)
+        let answer = await owner.reachability(of: item)
         let url: URL
         switch answer {
         case .yes(let found): url = found
@@ -179,15 +207,15 @@ final class OfflineCopies: ObservableObject {
                 continuation.resume(returning: Self.copy(url, to: destination))
             }
         }
-        // Taken off Favourites (or the setting turned off) meanwhile: not
+        // Taken off its list (or the setting turned off) meanwhile: not
         // kept.
-        guard isEnabled, list.items.contains(where: { $0.id == item.id }) else {
+        guard wanted.contains(where: { $0.item.id == item.id }) else {
             try? FileManager.default.removeItem(at: folder(for: item.id))
             measure()
             return
         }
         measure()
-        if made { log.info("offline: a favourite copied to this device") }
+        if made { log.info("offline: a \(owner === self.list ? "favourite" : "kept book", privacy: .public) copied to this device") }
     }
 
     /// Copies run one at a time, apart from the checks.
@@ -252,7 +280,7 @@ final class OfflineCopies: ObservableObject {
         let manager = FileManager.default
         var ids: Set<RecentItem.ID> = []
         var total: Int64 = 0
-        for item in list.items {
+        for item in list.items + (kept?.items ?? []) {
             let url = fileURL(for: item)
             guard manager.fileExists(atPath: url.path) else { continue }
             ids.insert(item.id)

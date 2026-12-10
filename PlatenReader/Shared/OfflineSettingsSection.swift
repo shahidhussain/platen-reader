@@ -15,17 +15,21 @@ struct OfflineSettingsSection: View {
                 #else
                 Text("Keep Favourites on This Device")
                 #endif
-                Text("Favourites in iCloud Drive, on a network share or a drive are copied here, so they can be read offline or away from the share. Removing a book from Favourites deletes its copy.")
+                #if os(macOS)
+                Text("Favourites in iCloud Drive, on a network share or a drive are copied here, so they can be read offline or away from the share. Removing a book from Favourites deletes its copy. To keep one book without making it a favourite, right-click its cover and choose Keep on This Mac.")
+                #else
+                Text("Favourites in iCloud Drive, on a network share or a drive are copied here, so they can be read offline or away from the share. Removing a book from Favourites deletes its copy. To keep one book without making it a favourite, touch and hold its cover and choose Keep on This Device.")
+                #endif
             }
         } header: {
             Text("Offline")
         } footer: {
-            if offline.isEnabled, !offline.copied.isEmpty {
+            if !offline.copied.isEmpty {
                 let size = ByteCountFormatter.string(fromByteCount: offline.bytes, countStyle: .file)
                 #if os(macOS)
-                Text("Favourites kept on this Mac: \(offline.copied.count) (\(size)).")
+                Text("Books kept on this Mac: \(offline.copied.count) (\(size)).")
                 #else
-                Text("Favourites kept on this device: \(offline.copied.count) (\(size)).")
+                Text("Books kept on this device: \(offline.copied.count) (\(size)).")
                 #endif
             }
         }

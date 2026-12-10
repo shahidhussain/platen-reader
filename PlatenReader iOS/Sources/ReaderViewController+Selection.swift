@@ -46,31 +46,6 @@ extension ReaderViewController {
         copyCitation(of: selection)
     }
 
-    /// Copy with Citation for any passage (a highlight's, say).
-    func copyCitation(of selection: ReaderState.Selection) {
-        let citation = Citation(selection: selection, author: state.author, title: state.title)
-        var item: [String: Any] = [UTType.utf8PlainText.identifier: citation.plainText]
-        if let rtf = Self.richText(citation) { item[UTType.rtf.identifier] = rtf }
-        UIPasteboard.general.items = [item]
-    }
-
-    private static func richText(_ citation: Citation) -> Data? {
-        let size = UIFont.systemFontSize
-        let base = UIFont.systemFont(ofSize: size)
-        let italic = UIFont.systemFont(ofSize: size).fontDescriptor.withSymbolicTraits(.traitItalic)
-            .map { UIFont(descriptor: $0, size: size) } ?? base
-        let rich = NSMutableAttributedString(string: citation.quote, attributes: [.font: base])
-        if !citation.parts.isEmpty {
-            rich.append(NSAttributedString(string: "\n— ", attributes: [.font: base]))
-            for (index, part) in citation.parts.enumerated() {
-                if index > 0 { rich.append(NSAttributedString(string: ", ", attributes: [.font: base])) }
-                rich.append(NSAttributedString(string: part, attributes: [.font: index == citation.titleIndex ? italic : base]))
-            }
-        }
-        return try? rich.data(from: NSRange(location: 0, length: rich.length),
-                              documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-    }
-
     /// Opens the Search tab and searches the book for the selected words.
     func searchForSelection() {
         guard let text = state.selection?.text else { return }

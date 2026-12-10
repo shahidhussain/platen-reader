@@ -319,9 +319,23 @@ async function sendMore(page, live) {
         if (firstRange) pictures = pictures.concat(picturesBetween(doc, cursor.index, sentSoFar?.point ?? null, pointOf(firstRange)))
         const lastRange = [...ranges.values()].pop()
         if (lastRange) sentSoFar = { doc, index: cursor.index, point: pointOf(lastRange, true) }
-        send('readAloudBlock', { lang: block.lang, sentences: pictures.concat(sentences) })
+        send('readAloudBlock', { lang: block.lang, chapter: chapterOf(cursor.index, firstRange),
+                                 sentences: pictures.concat(sentences) })
         sent += sentences.length
     }
+}
+
+// Something that tells one chapter from the next, for the sleep timer's
+// "End of Chapter": the contents entry the block falls under (its link, or
+// its name), else the book's own division (its file), which is the chapter
+// in most books that list none.
+function chapterOf(index, range) {
+    try {
+        const item = reader.view.getProgressOf?.(index, range)?.tocItem
+        const name = item?.href || item?.label?.trim()
+        if (name) return `toc:${name}`
+    } catch {}
+    return `section:${index}`
 }
 
 // Whether the page showing has no words on it (a picture, or blank).

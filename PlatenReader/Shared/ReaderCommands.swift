@@ -34,9 +34,15 @@ protocol ReaderCommands: AnyObject {
     /// The reading-mode setting changed (in this reader or another): show
     /// this book or PDF that way.
     func followFlowSetting(_ flow: ReadingFlow)
+    /// What does this reader's highlights, if it has them: a book's session
+    /// (the reader itself: the default below), or a PDF's model, which its
+    /// reader gives.
+    var highlightCommands: HighlightCommands? { get }
 }
 
 extension ReaderCommands {
+    var highlightCommands: HighlightCommands? { self as? HighlightCommands }
+
     /// Find Next / Find Previous: moves through the search results, wrapping
     /// round. Returns false when there are none (the caller then opens the
     /// search panel instead).
@@ -88,11 +94,13 @@ extension ContentsActions {
             goToHit: { [weak commands] hit in commands?.goToHit(hit) },
             close: { [weak state] in state?.sidebarVisible = false })
         // Books that have highlights: their tab's actions.
-        if let highlighter = commands as? HighlightCommands {
+        if let highlighter = commands.highlightCommands {
             goToHighlight = { [weak commands, weak state] highlight in
                 commands?.jump(to: highlight.cfi, keepOrigin: false)
                 state?.sidebarVisible = false
             }
+            // (`highlighter` is held weakly by each: a PDF's model belongs
+            // to its reader.)
             // The note editor takes the panel's place.
             editHighlightNote = { [weak highlighter, weak state] highlight in
                 state?.sidebarVisible = false

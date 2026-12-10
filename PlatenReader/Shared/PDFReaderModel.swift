@@ -39,6 +39,32 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
 
     /// The outline flattened in reading order: where each entry starts.
     private var outlineStarts: [(page: Int, label: String, href: String)] = []
+
+    /// Something that names the chapter a page is in (the outline entry it
+    /// falls under), to tell one chapter from the next; nil where the PDF
+    /// has no outline, or before its first entry.
+    func chapterName(ofPage index: Int) -> String? {
+        outlineStarts.last { $0.page <= index }?.href
+    }
+    /// Highlights and notes (PDFHighlights.swift): the reader on screen,
+    /// which draws them once it is set, and the annotations drawn.
+    weak var highlightHost: PDFHighlightHost? { didSet { drawHighlights() } }
+    let highlightLayer = PDFHighlightLayer()
+
+    /// Changes the record's highlights, then shows, draws and saves them
+    /// (at once, as bookmarks are).
+    func changeHighlights(_ change: (inout BookRecord) -> Void) {
+        change(&record)
+        state.highlights = record.highlightList
+        drawHighlights()
+        PositionStore.shared.saveNow(record)
+    }
+
+    /// The outline entry a page falls under, as the contents show it.
+    func chapterLabel(ofPage index: Int) -> String? {
+        outlineStarts.last { $0.page <= index }?.label
+    }
+
     /// Search: the selection behind each result, to highlight it on the page.
     private(set) var hitSelections: [Int: PDFSelection] = [:]
     /// Back: the page before the latest jump, until the reader turns a page.
@@ -147,6 +173,8 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
         state.isFixedLayout = true
         state.flow = .paginated
         state.bookmarks = record.bookmarks
+        state.highlights = record.highlightList
+        state.canHighlight = true
         readOutline()
     }
 
@@ -197,7 +225,8 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
 
     /// The page an outline entry, bookmark or search result points at.
     func pageIndex(for href: String) -> Int? {
-        guard href.hasPrefix("page:"), let index = Int(href.dropFirst(5)) else { return nil }
+        // "page:12", or a highlight's "page:12|…" (PDFHighlightPlace).
+        guard href.hasPrefix("page:"), let index = Int(href.dropFirst(5).prefix(while: \.isNumber)) else { return nil }
         return min(max(index, 0), max(pageCount - 1, 0))
     }
 

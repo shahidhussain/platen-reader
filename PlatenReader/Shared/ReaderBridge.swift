@@ -205,6 +205,9 @@ enum ReaderMessage: Equatable {
         var chapter = ""
         var chapterHref: String?
         var pagesLeft: Int?
+        /// Characters of text from the top of the page to the chapter's
+        /// end, for the time left in it; nil where it cannot be told.
+        var charactersLeft: Int?
         /// Pages side by side on screen.
         var columns = 1
     }
@@ -289,7 +292,8 @@ enum ReaderMessage: Equatable {
         case "relocate":
             self = .relocate(Relocation(
                 cfi: nonEmpty("cfi"), fraction: double("fraction"), chapter: string("chapter") ?? "",
-                chapterHref: string("chapterHref"), pagesLeft: int("pagesLeft"), columns: int("columns") ?? 1))
+                chapterHref: string("chapterHref"), pagesLeft: int("pagesLeft"), charactersLeft: int("charsLeft"),
+                columns: int("columns") ?? 1))
         case "back":
             self = .back(label: string("label"))
         case "note":
@@ -354,13 +358,15 @@ enum ReaderMessage: Equatable {
         case "log":
             self = .log(string("message") ?? "")
         case "readAloudBlock":
+            // The block's chapter (for the sleep timer's End of Chapter).
+            let chapter = string("chapter").flatMap { $0.isEmpty ? nil : $0 }
             let sentences = (body["sentences"] as? [[String: Any]] ?? []).compactMap { item -> ReadAloudSentence? in
                 // A picture between the words: its place, no text.
                 if item["picture"] as? Bool == true, let mark = item["mark"] as? String {
                     return ReadAloudSentence(mark: mark, text: "", isPicture: true)
                 }
                 guard let text = item["text"] as? String, !text.isEmpty else { return nil }
-                return ReadAloudSentence(mark: item["mark"] as? String, text: text)
+                return ReadAloudSentence(mark: item["mark"] as? String, text: text, chapter: chapter)
             }
             self = .readAloudBlock(ReadAloudBlock(language: string("lang").flatMap { $0.isEmpty ? nil : $0 },
                                                   sentences: sentences))

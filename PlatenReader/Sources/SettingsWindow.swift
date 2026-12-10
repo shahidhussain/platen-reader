@@ -99,6 +99,7 @@ private struct AppearanceSettingsView: View {
                     ForEach(PageTurnStyle.allCases) { Text($0.label).tag($0) }
                 }
                 Toggle("Show pages left in chapter", isOn: $settings.showPagesLeftInChapter)
+                Toggle("Show time left in chapter", isOn: $settings.showTimeLeftInChapter)
             }
         }
         .formStyle(.grouped)

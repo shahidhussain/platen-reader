@@ -249,6 +249,123 @@ final class ReadAloudTests: XCTestCase {
         XCTAssertEqual(engine.speed, 0.9)
     }
 
+    // MARK: - The sleep timer
+
+    /// A block whose sentences are in `chapter`.
+    private func block(_ texts: [String], chapter: String) -> ReadAloudBlock {
+        ReadAloudBlock(language: nil, sentences: texts.map { ReadAloudSentence(mark: nil, text: $0, chapter: chapter) })
+    }
+
+    /// A timed sleep timer pauses at the end of the sentence being read
+    /// when its time has come, and reading goes on from the next sentence,
+    /// from its start, when resumed.
+    func testTheSleepTimerPausesAtTheEndOfASentence() {
+        let engine = FakeEngine()
+        let controller = ReadAloudController(engine: engine, language: "en", lookahead: 1)
+        controller.requestNext = {}
+        var time = Date(timeIntervalSinceReferenceDate: 0)
+        controller.now = { time }
+        var done = 0
+        controller.onSleepTimerDone = { done += 1 }
+        controller.start()
+        controller.receive(block(["One.", "Two.", "Three."]))
+        controller.setSleep(at: time.addingTimeInterval(60), atChapterEnd: false)
+
+        engine.startNext()
+        engine.finishCurrent() // "One." heard, in time
+        XCTAssertEqual(controller.phase, .playing)
+        engine.startNext()     // "Two." being read
+        time = time.addingTimeInterval(61)
+        XCTAssertEqual(controller.phase, .playing, "not in the middle of a sentence")
+        engine.finishCurrent()
+        XCTAssertEqual(controller.phase, .paused)
+        XCTAssertTrue(engine.stopped)
+        XCTAssertEqual(done, 1)
+        XCTAssertNil(controller.sleepAt)
+
+        // Text that comes while asleep is kept, not spoken.
+        let given = engine.texts.count
+        controller.receive(block(["Four."]))
+        XCTAssertEqual(engine.texts.count, given)
+
+        controller.resume()
+        XCTAssertEqual(engine.queue.map(\.text), ["Three.", "Four."])
+        engine.startNext()
+        engine.finishCurrent()
+        XCTAssertEqual(controller.phase, .playing, "the timer is used up: no second pause")
+    }
+
+    /// End of Chapter: reading pauses before the first words of the next
+    /// chapter, whether they were already in hand or came later.
+    func testTheSleepTimerPausesAtTheEndOfTheChapter() {
+        let engine = FakeEngine()
+        let controller = ReadAloudController(engine: engine, language: "en", lookahead: 1)
+        controller.requestNext = {}
+        var done = 0
+        controller.onSleepTimerDone = { done += 1 }
+        controller.start()
+        controller.receive(block(["One.", "Two."], chapter: "a"))
+        controller.receive(block(["Three."], chapter: "b"))
+        controller.setSleep(at: nil, atChapterEnd: true)
+        engine.startNext()
+        engine.finishCurrent()
+        XCTAssertEqual(controller.phase, .playing, "the chapter goes on")
+        engine.startNext()
+        engine.finishCurrent()
+        XCTAssertEqual(controller.phase, .paused)
+        XCTAssertEqual(done, 1)
+        XCTAssertFalse(controller.sleepAtChapterEnd)
+        controller.resume()
+        XCTAssertEqual(engine.queue.map(\.text), ["Three."])
+
+        // The next chapter's words come only after the last sentence ends.
+        let engine2 = FakeEngine()
+        let late = ReadAloudController(engine: engine2, language: "en", lookahead: 1)
+        late.requestNext = {}
+        late.start()
+        late.receive(block(["One."], chapter: "a"))
+        late.setSleep(at: nil, atChapterEnd: true)
+        engine2.startNext()
+        engine2.finishCurrent()
+        XCTAssertEqual(late.phase, .starting, "waiting for more text")
+        late.receive(block(["Two."], chapter: "a"))
+        XCTAssertEqual(engine2.queue.map(\.text), ["Two."], "the same chapter: read on")
+        engine2.startNext()
+        engine2.finishCurrent()
+        late.receive(block(["Three."], chapter: "b"))
+        XCTAssertEqual(late.phase, .paused)
+        XCTAssertEqual(engine2.queue.map(\.text), [], "the next chapter is not begun")
+        late.resume()
+        XCTAssertEqual(engine2.queue.map(\.text), ["Three."])
+    }
+
+    /// A timer whose time passes while reading is paused is over: resuming
+    /// reads on, rather than pausing again a sentence later.
+    func testATimerThatEndsWhilePausedDoesNotPauseAgain() {
+        let engine = FakeEngine()
+        let controller = ReadAloudController(engine: engine, language: "en", lookahead: 1)
+        controller.requestNext = {}
+        var time = Date(timeIntervalSinceReferenceDate: 0)
+        controller.now = { time }
+        var done = 0
+        controller.onSleepTimerDone = { done += 1 }
+        controller.start()
+        controller.receive(block(["One.", "Two.", "Three."]))
+        controller.setSleep(at: time.addingTimeInterval(60), atChapterEnd: false)
+        engine.startNext()
+        controller.pause()
+        time = time.addingTimeInterval(600)
+        controller.resume()
+        XCTAssertEqual(done, 1)
+        engine.finishCurrent()
+        XCTAssertEqual(controller.phase, .playing)
+    }
+
+    func testSleepTimerNames() {
+        XCTAssertEqual(ReadAloudSleepTimer.minutes(15).label, Duration.seconds(900).formatted(.units(allowed: [.hours, .minutes], width: .wide)))
+        XCTAssertFalse(ReadAloudSleepTimer.endOfChapter.label.isEmpty)
+    }
+
     /// The lock screen's next and previous move a paragraph at a time in a
     /// book (the reader asked, 24 Nov 2026): next goes on from the next
     /// paragraph; previous goes back to the start of this one, or to the one

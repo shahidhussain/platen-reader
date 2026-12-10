@@ -10,16 +10,6 @@
     "%@ (%@, Premium)" : {
 
     },
-    "%@ (⌘%@)" : {
-      "localizations" : {
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ (⌘%2$@)"
-          }
-        }
-      }
-    },
     "%@ (American, female)" : {
 
     },
@@ -31,6 +21,19 @@
     },
     "%@ (British, male)" : {
 
+    },
+    "%@ (⌘%@)" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ (⌘%2$@)"
+          }
+        }
+      }
+    },
+    "%@ left in chapter" : {
+      "comment" : "A time, such as “12 min left in chapter”."
     },
     "%@ – Highlights" : {
 
@@ -53,82 +56,7 @@
     "%lld results" : {
 
     },
-    "Continue" : {
-      "comment" : "Goes to the place read on another device."
-    },
     "1 highlight" : {
-
-    },
-    "Add Note" : {
-
-    },
-    "Add Note…" : {
-
-    },
-    "Blue" : {
-
-    },
-    "Delete Note" : {
-
-    },
-    "Edit Note" : {
-
-    },
-    "Edit Note…" : {
-
-    },
-    "Export Highlights…" : {
-
-    },
-    "Export…" : {
-
-    },
-    "Green" : {
-
-    },
-    "Highlight" : {
-
-    },
-    "Highlight removed" : {
-
-    },
-    "Highlighted" : {
-
-    },
-    "Highlights" : {
-
-    },
-    "No highlights yet. Select some words, then choose Highlight or Add Note from the menu that appears when you Control-click, or press ⌃⌘H." : {
-
-    },
-    "No highlights yet. Select some words, then tap Highlight or Add Note." : {
-
-    },
-    "Note" : {
-
-    },
-    "Note: %@" : {
-
-    },
-    "Pink" : {
-
-    },
-    "Remove Highlight" : {
-
-    },
-    "Save" : {
-
-    },
-    "Save the highlights and notes as a Markdown file" : {
-
-    },
-    "Underline" : {
-
-    },
-    "Yellow" : {
-
-    },
-    "⌘1 one page, ⌘2 two pages, ⌘3 scroll" : {
 
     },
     "1 result" : {
@@ -162,6 +90,12 @@
 
     },
     "Acknowledgements" : {
+
+    },
+    "Add Note" : {
+
+    },
+    "Add Note…" : {
 
     },
     "Add to Favourites" : {
@@ -233,6 +167,9 @@
     "Black" : {
 
     },
+    "Blue" : {
+
+    },
     "Bookmark" : {
 
     },
@@ -250,6 +187,26 @@
     },
     "Books added to this folder in Files appear here." : {
 
+    },
+    "Books kept on this device: %lld (%@)." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Books kept on this device: %1$lld (%2$@)."
+          }
+        }
+      }
+    },
+    "Books kept on this Mac: %lld (%@)." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Books kept on this Mac: %1$lld (%2$@)."
+          }
+        }
+      }
     },
     "Books will open at the beginning. This cannot be undone." : {
 
@@ -332,6 +289,9 @@
     "Contents, Bookmarks and Search (⌘T)" : {
 
     },
+    "Continue" : {
+      "comment" : "Goes to the place read on another device."
+    },
     "Continue from %@ at %@?" : {
       "comment" : "The question when a book was read further on another device: the device's name (\"iPhone\", or a Mac's name), then how far through the book (\"62%\")."
     },
@@ -371,10 +331,13 @@
     "Default Text Size" : {
 
     },
-    "Don’t Include" : {
+    "Delete Note" : {
 
     },
     "Done" : {
+
+    },
+    "Don’t Include" : {
 
     },
     "Download (about %@)" : {
@@ -386,13 +349,13 @@
     "Downloading" : {
 
     },
-    "Downloading “%@” from iCloud" : {
-
-    },
     "Downloading from iCloud" : {
 
     },
     "Downloading the Better Voice" : {
+
+    },
+    "Downloading “%@” from iCloud" : {
 
     },
     "Drive not connected" : {
@@ -404,8 +367,17 @@
     "Edit Home" : {
 
     },
+    "Edit Note" : {
+
+    },
+    "Edit Note…" : {
+
+    },
     "End of book" : {
 
+    },
+    "End of Chapter" : {
+      "comment" : "A sleep timer choice: read aloud stops when the chapter ends."
     },
     "End of document" : {
 
@@ -425,6 +397,12 @@
     "EPUB, KEPUB, MOBI, AZW3, PDF or plain text. You can also drop a book here." : {
 
     },
+    "Export Highlights…" : {
+
+    },
+    "Export…" : {
+
+    },
     "External drive" : {
 
     },
@@ -434,13 +412,10 @@
     "Favourites" : {
 
     },
-    "Favourites in iCloud Drive, on a network share or a drive are copied here, so they can be read offline or away from the share. Removing a book from Favourites deletes its copy." : {
+    "Favourites in iCloud Drive, on a network share or a drive are copied here, so they can be read offline or away from the share. Removing a book from Favourites deletes its copy. To keep one book without making it a favourite, right-click its cover and choose Keep on This Mac." : {
 
     },
-    "Favourites kept on this device: %lld (%@)." : {
-
-    },
-    "Favourites kept on this Mac: %lld (%@)." : {
+    "Favourites in iCloud Drive, on a network share or a drive are copied here, so they can be read offline or away from the share. Removing a book from Favourites deletes its copy. To keep one book without making it a favourite, touch and hold its cover and choose Keep on This Device." : {
 
     },
     "Feedback" : {
@@ -500,6 +475,9 @@
     "Go" : {
 
     },
+    "Green" : {
+
+    },
     "Help" : {
 
     },
@@ -513,6 +491,18 @@
 
     },
     "Hide Others" : {
+
+    },
+    "Highlight" : {
+
+    },
+    "Highlight removed" : {
+
+    },
+    "Highlighted" : {
+
+    },
+    "Highlights" : {
 
     },
     "Home" : {
@@ -579,6 +569,12 @@
 
     },
     "Keep Favourites on This Mac" : {
+
+    },
+    "Keep on This Device" : {
+
+    },
+    "Keep on This Mac" : {
 
     },
     "Kind" : {
@@ -680,6 +676,12 @@
     "No Folders" : {
 
     },
+    "No highlights yet. Select some words, then choose Highlight or Add Note from the menu that appears when you Control-click, or press ⌃⌘H." : {
+
+    },
+    "No highlights yet. Select some words, then tap Highlight or Add Note." : {
+
+    },
     "No Mail Account" : {
 
     },
@@ -702,6 +704,15 @@
 
     },
     "Not connected" : {
+
+    },
+    "Note" : {
+
+    },
+    "Note: %@" : {
+
+    },
+    "Off" : {
 
     },
     "Offline" : {
@@ -737,13 +748,13 @@
     "Open Recent" : {
 
     },
-    "Open…" : {
+    "Opening the book" : {
 
     },
     "Opening “%@”" : {
 
     },
-    "Opening the book" : {
+    "Open…" : {
 
     },
     "or press C" : {
@@ -790,6 +801,9 @@
 
     },
     "Picture" : {
+
+    },
+    "Pink" : {
 
     },
     "Plain Text" : {
@@ -894,6 +908,12 @@
     "Remove Bookmark (⌘D)" : {
 
     },
+    "Remove Copy from This Device" : {
+
+    },
+    "Remove Copy from This Mac" : {
+
+    },
     "Remove from Favourites" : {
 
     },
@@ -901,6 +921,9 @@
 
     },
     "Remove from Recents" : {
+
+    },
+    "Remove Highlight" : {
 
     },
     "Remove the natural voice?" : {
@@ -918,7 +941,13 @@
     "Resume Reading" : {
 
     },
+    "Save" : {
+
+    },
     "Save Image…" : {
+
+    },
+    "Save the highlights and notes as a Markdown file" : {
 
     },
     "Save to Files…" : {
@@ -936,10 +965,10 @@
     "Search" : {
 
     },
-    "Search Book for “%@”" : {
+    "Search Book for Selection" : {
 
     },
-    "Search Book for Selection" : {
+    "Search Book for “%@”" : {
 
     },
     "Searching titles and authors: %lld to go" : {
@@ -1011,10 +1040,19 @@
     "Show Reading Controls" : {
 
     },
+    "Show Time Left in Chapter" : {
+
+    },
+    "Show time left in chapter" : {
+
+    },
     "Shows the click zones again for the next five books you open." : {
 
     },
     "Size" : {
+
+    },
+    "Sleep Timer" : {
 
     },
     "Slide" : {
@@ -1161,6 +1199,9 @@
     "Under Each Cover" : {
 
     },
+    "Underline" : {
+
+    },
     "Untitled" : {
 
     },
@@ -1216,6 +1257,9 @@
     "Window" : {
 
     },
+    "Yellow" : {
+
+    },
     "Your mail app could not be given the files, so they are shown in Finder. Drag them into the email before sending it." : {
 
     },
@@ -1226,6 +1270,9 @@
 
     },
     "Zoom" : {
+
+    },
+    "⌘1 one page, ⌘2 two pages, ⌘3 scroll" : {
 
     }
   },

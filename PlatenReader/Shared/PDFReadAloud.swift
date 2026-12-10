@@ -95,6 +95,7 @@ final class PDFReadAloud: ReadAloudSource {
             self.host?.readAloudShow(page: page)
             answer(true)
         }
+        controller.onSleepTimerDone = { [weak self] in self?.state.sleepTimer = nil }
         self.controller = controller
         controller.start()
         state.readAloud = .starting
@@ -117,6 +118,7 @@ final class PDFReadAloud: ReadAloudSource {
     }
     func resumeReadAloud() { controller?.resume() }
     func changeReadAloudSpeed(_ speed: Double) { controller?.changeSpeed(speed) }
+    func setReadAloudSleep(at time: Date?, atChapterEnd: Bool) { controller?.setSleep(at: time, atChapterEnd: atChapterEnd) }
     func stopReadAloud() { controller?.stop() }
 
     private func ended() {
@@ -140,8 +142,12 @@ final class PDFReadAloud: ReadAloudSource {
                 case .sentence(let sentence):
                     let mark = "s\(self.nextMark)"
                     self.nextMark += 1
-                    self.sentences[mark] = (sentence.start, batch.runs(for: sentence))
-                    return ReadAloudSentence(mark: mark, text: sentence.text)
+                    let runs = batch.runs(for: sentence)
+                    self.sentences[mark] = (sentence.start, runs)
+                    // Its chapter: the outline entry its first words' page
+                    // falls under (for the sleep timer's End of Chapter).
+                    let chapter = runs.first.flatMap { self.model?.chapterName(ofPage: $0.page) }
+                    return ReadAloudSentence(mark: mark, text: sentence.text, chapter: chapter)
                 }
             }
             #if DEBUG

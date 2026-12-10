@@ -123,6 +123,23 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
     }
 
     override var commands: ReaderCommands { self }
+    /// Highlights and notes are the model's (PDFHighlights.swift).
+    var highlightCommands: HighlightCommands? { model }
+
+    /// The menu over a text selection: the system's commands (Copy, Look
+    /// Up…), then Highlight and Add Note, as in books. PDFKit asks the
+    /// responder chain to build its edit menu, which reaches here.
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        guard builder.system == .context, highlightSelection != nil else { return }
+        let highlight = UIAction(title: String(localized: "Highlight"), image: UIImage(systemName: "highlighter")) { [weak self] _ in
+            self?.model?.highlightSelection(withNote: false)
+        }
+        let note = UIAction(title: String(localized: "Add Note"), image: UIImage(systemName: "note.text.badge.plus")) { [weak self] _ in
+            self?.model?.highlightSelection(withNote: true)
+        }
+        builder.insertSibling(UIMenu(options: .displayInline, children: [highlight, note]), afterMenu: .standardEdit)
+    }
     override var pageView: UIView { pdfView }
     override var hasShownPage: Bool { model != nil }
     override var failureFallbackTitle: String { String(localized: "This PDF could not be opened.") }
@@ -286,6 +303,8 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
                     // One reading mode for every book and PDF (the setting).
                     self.state.flow = self.settings.defaultFlow
                     self.pdfView.document = loaded.document
+                    // The highlights are drawn on the pages (in memory).
+                    model.highlightHost = self
                     self.layoutForOrientation(force: true, keepPage: model.startPage)
                     // Once PDFKit has laid the document out, go to the saved
                     // page (and zoom), then start reporting the page.
@@ -541,6 +560,11 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
         // Links in the PDF handle their own taps.
         if let page = pdfView.page(for: point, nearest: false),
            page.annotation(at: pdfView.convert(point, to: page))?.type == "Link" { return }
+        // A tap on a highlight offers its colours, note and removal.
+        if let page = pdfView.page(for: point, nearest: false),
+           let highlight = model?.highlight(at: pdfView.convert(point, to: page), on: page) {
+            return showMenu(for: highlight)
+        }
         let width = pdfView.bounds.width
         // The ribbon's place (the page's top-right corner), or the screen's
         // top-right corner, bookmarks the page, as for books.
@@ -596,6 +620,23 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
         } else if step == "@ambient" {
             // What the glow is made from now.
             log.notice("step result: ambient \(self.ambientKey ?? "", privacy: .public)")
+        } else if step.hasPrefix("@select:") {
+            // Selects characters of the first page on screen
+            // ("@select:120+40": 40 from the 120th), as a finger would.
+            let parts = step.dropFirst(8).split(separator: "+").compactMap { Int($0) }
+            if parts.count == 2, let index = visiblePages.first, let page = pdfView.document?.page(at: index) {
+                pdfView.setCurrentSelection(page.selection(for: NSRange(location: parts[0], length: parts[1])), animate: false)
+            }
+        } else if step == "@highlight" || step == "@note" {
+            model?.highlightSelection(withNote: step == "@note")
+            log.notice("step result: highlights \(self.state.highlights.count)")
+        } else if step.hasPrefix("@highlightmenu:"), let n = Int(step.dropFirst(15)), state.highlights.indices.contains(n) {
+            showMenu(for: state.highlights[n])
+        } else if step == "@highlights" {
+            // The panel hangs from the controls, so they come up first.
+            state.sidebarTab = .highlights
+            chrome.setVisible(true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in self?.state.sidebarVisible = true }
         } else if step == "@scale" {
             // The PDF's scale against the fit for the pages on show.
             log.notice("step result: scale \(self.pdfView.scaleFactor, format: .fixed(precision: 4)) fit \(self.fitScale ?? 0, format: .fixed(precision: 4)) pages \(self.visiblePages.map(String.init).joined(separator: ","), privacy: .public)")
@@ -1323,6 +1364,33 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
                 queue.append(contentsOf: next.subviews)
             }
         }
+    }
+}
+
+// MARK: - Highlights and notes (PDFHighlights.swift; the menu, note sheet and export are ReaderBaseViewController's)
+
+extension PDFReaderViewController: PDFHighlightHost {
+    var highlightSelection: PDFSelection? {
+        guard let selection = pdfView?.currentSelection, !(selection.string ?? "").isEmpty else { return nil }
+        return selection
+    }
+
+    func highlightClearSelection() { pdfView.clearSelection() }
+
+    /// The highlight's colour on the page. PDFKit lays a highlight over the
+    /// words so that they show through it; an underline is the colour itself.
+    func highlightPaint(_ annotation: PDFAnnotation, style: BookRecord.HighlightStyle) {
+        annotation.color = UIColor(style.colour).withAlphaComponent(style == .underline ? 1 : 0.5)
+    }
+
+    func highlightEditNote(_ highlight: BookRecord.Highlight) { editNote(of: highlight) }
+    func highlightExport(_ markdown: String, filename: String) { shareHighlights(markdown, filename: filename) }
+    func highlightAnnounce(_ text: String) { UIAccessibility.post(notification: .announcement, argument: text) }
+
+    /// The menu for a highlight, by its first line on the page.
+    fileprivate func showMenu(for highlight: BookRecord.Highlight) {
+        let rect = model?.firstLine(of: highlight).map { pdfView.convert(pdfView.convert($0.bounds, from: $0.page), to: view) }
+        showHighlightMenu(highlight, at: rect)
     }
 }
 

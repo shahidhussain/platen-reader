@@ -184,6 +184,9 @@ private final class FakeSource: ReadAloudSource {
     func skipReadAloud(by delta: Int) { calls.append("skip \(delta)") }
     func holdReadAloudPage() { calls.append("hold") }
     func changeReadAloudSpeed(_ speed: Double) { calls.append("speed \(speed)") }
+    func setReadAloudSleep(at time: Date?, atChapterEnd: Bool) {
+        calls.append("sleep \(time == nil ? "no time" : "time") \(atChapterEnd ? "chapter" : "no chapter")")
+    }
 }
 
 @MainActor

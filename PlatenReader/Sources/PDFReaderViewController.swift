@@ -68,6 +68,21 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
     private var readAloudAnnotations: [(page: PDFPage, annotation: PDFAnnotation)] = []
 
     override var commands: ReaderCommands { self }
+    /// Highlights and notes are the model's (PDFHighlights.swift).
+    var highlightCommands: HighlightCommands? { model }
+
+    /// The menu bar's Highlight, Add Note and Export Highlights, by what
+    /// is selected and whether there are any highlights.
+    override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(highlightSelection(_:)), #selector(addNoteToSelection(_:)):
+            return isReady && failureHost == nil && highlightSelection != nil
+        case #selector(exportHighlights(_:)):
+            return isReady && failureHost == nil && !state.highlights.isEmpty
+        default:
+            return super.validateMenuItem(item)
+        }
+    }
     // Read aloud: the speaker on the bar, reading through PDFReadAloud, with
     // this reader as its page.
     override var offersReadAloud: Bool { true }
@@ -105,7 +120,29 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
         pdfView.isHidden = true
         pdfView.onClick = { [weak self] point in
             guard let self, self.model != nil else { return }
+            // A click on a highlight offers its colours, note and removal.
+            if let highlight = self.highlight(at: point) {
+                self.highlightMenu(for: highlight).popUp(positioning: nil, at: point, in: self.pdfView)
+                return
+            }
             self.handleClick(zone: ClickZone(x: point.x, width: self.pdfView.bounds.width))
+        }
+        // The right-click menu: PDFKit's own (Copy, Look Up…), with
+        // Highlight and Add Note over a selection; a highlight's own menu
+        // when the click is on one.
+        pdfView.extraMenu = { [weak self] point, menu in
+            guard let self, self.model != nil else { return menu }
+            if let highlight = self.highlight(at: point) { return self.highlightMenu(for: highlight) }
+            guard self.highlightSelection != nil else { return menu }
+            let menu = menu ?? NSMenu()
+            let highlight = NSMenuItem(title: String(localized: "Highlight"), action: #selector(self.highlightSelection(_:)), keyEquivalent: "")
+            highlight.target = self
+            let note = NSMenuItem(title: String(localized: "Add Note…"), action: #selector(self.addNoteToSelection(_:)), keyEquivalent: "")
+            note.target = self
+            menu.insertItem(highlight, at: 0)
+            menu.insertItem(note, at: 1)
+            menu.insertItem(.separator(), at: 2)
+            return menu
         }
         pdfView.keyHandler = { [weak self] event in self?.handleKey(event) ?? false }
         root.addSubview(pdfView)
@@ -177,6 +214,8 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                     // One reading mode for every book and PDF (the setting).
                     self.state.flow = self.settings.defaultFlow
                     self.pdfView.document = loaded.document
+                    // The highlights are drawn on the pages (in memory).
+                    model.highlightHost = self
                     self.applySettings()
                     self.view.window?.windowController?.synchronizeWindowTitleWithDocumentName()
                     // Once PDFKit has laid the document out, go to the saved
@@ -824,6 +863,17 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
                 let s = steps[i]
                 if self.runReadAloudDebugStep(s) {
                     // Read aloud's steps (DebugHooks.swift).
+                } else if s.hasPrefix("@select:") {
+                    // "@select:120+40": selects 40 characters from the 120th
+                    // of the page shown, as a drag would.
+                    let parts = s.dropFirst(8).split(separator: "+").compactMap { Int($0) }
+                    if parts.count == 2, let page = self.pdfView.currentPage {
+                        self.pdfView.setCurrentSelection(page.selection(for: NSRange(location: parts[0], length: parts[1])), animate: false)
+                    }
+                } else if s == "@highlight" || s == "@note" {
+                    // Highlight (or Add Note) on the selection, as the menu would.
+                    self.model?.highlightSelection(withNote: s == "@note")
+                    log.notice("step result: highlights \(self.state.highlights.count)")
                 } else if s == "@snappage" {
                     // The page on screen as PDFKit draws it, annotations (read
                     // aloud's underline) included, which a snapshot of the
@@ -937,11 +987,56 @@ extension PDFReaderViewController: PDFReadAloudHost {
     }
 }
 
+// MARK: - Highlights and notes (PDFHighlights.swift; the menu, note sheet and export are ReaderBaseViewController's)
+
+extension PDFReaderViewController: PDFHighlightHost {
+    var highlightSelection: PDFSelection? {
+        guard let selection = pdfView?.currentSelection, !(selection.string ?? "").isEmpty else { return nil }
+        return selection
+    }
+
+    func highlightClearSelection() { pdfView.clearSelection() }
+
+    /// The highlight's colour on the page. PDFKit lays a highlight over the
+    /// words so that they show through it; an underline is the colour itself.
+    func highlightPaint(_ annotation: PDFAnnotation, style: BookRecord.HighlightStyle) {
+        annotation.color = NSColor(style.colour).withAlphaComponent(style == .underline ? 1 : 0.5)
+    }
+
+    func highlightEditNote(_ highlight: BookRecord.Highlight) { editNote(of: highlight) }
+    func highlightExport(_ markdown: String, filename: String) { saveHighlights(markdown, filename: filename) }
+
+    func highlightAnnounce(_ text: String) {
+        NSAccessibility.post(element: view.window ?? view, notification: .announcementRequested,
+                             userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+    }
+
+    /// The highlight under a point of the PDF view, if any.
+    func highlight(at point: NSPoint) -> BookRecord.Highlight? {
+        guard let page = pdfView.page(for: point, nearest: false) else { return nil }
+        return model?.highlight(at: pdfView.convert(point, to: page), on: page)
+    }
+
+    // The Edit and File menus' commands (the same selectors as a book's).
+    @objc func highlightSelection(_ sender: Any?) { model?.highlightSelection(withNote: false) }
+    @objc func addNoteToSelection(_ sender: Any?) { model?.highlightSelection(withNote: true) }
+    @objc func exportHighlights(_ sender: Any?) { model?.exportHighlights() }
+}
+
 /// PDFView with Platen's clicks and keys: a plain click (no drag, no
 /// selection made, not on a link) is reported, and keys go to the reader
 /// first. Everything else (selection, links, Look Up, copying) is PDFKit's.
 final class PlatenPDFView: PDFView {
     var onClick: ((NSPoint) -> Void)?
+    /// The reader's say over the right-click menu: given where the click
+    /// was and PDFKit's own menu, it returns the menu to show.
+    var extraMenu: ((NSPoint, NSMenu?) -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event)
+        return extraMenu?(convert(event.locationInWindow, from: nil), menu) ?? menu
+    }
+
     var keyHandler: ((NSEvent) -> Bool)?
     private var down: (point: NSPoint, time: TimeInterval)?
 
