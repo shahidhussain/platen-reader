@@ -1,3 +1,4 @@
+import CoreText
 import PDFKit
 import PlatenCore
 import XCTest
@@ -5,10 +6,22 @@ import XCTest
 /// Highlights in PDFs (Shared/PDFHighlights.swift): where one is kept, its
 /// words, and its drawing on the pages.
 final class PDFHighlightsTests: XCTestCase {
+    /// A one-page PDF with a line of real text, drawn here so the test needs
+    /// no fixture (the generated corpus is not there when CI runs these).
     private func fixture() throws -> PDFDocument {
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let url = root.appendingPathComponent("Fixtures/generated/outline.pdf")
-        return try XCTUnwrap(PDFDocument(url: url), "Fixtures/generated/outline.pdf (make-fixtures.py)")
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 400, height: 200)
+        let consumer = try XCTUnwrap(CGDataConsumer(data: data as CFMutableData))
+        let context = try XCTUnwrap(CGContext(consumer: consumer, mediaBox: &box, nil))
+        context.beginPDFPage(nil)
+        let font = CTFontCreateWithName("Helvetica" as CFString, 14, nil)
+        let text = NSAttributedString(string: "The quick brown fox jumps over the lazy dog.",
+                                      attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        context.textPosition = CGPoint(x: 40, y: 120)
+        CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        context.endPDFPage()
+        context.closePDF()
+        return try XCTUnwrap(PDFDocument(data: data as Data))
     }
 
     func testThePlaceIsKeptAsTextAndReadBack() throws {
