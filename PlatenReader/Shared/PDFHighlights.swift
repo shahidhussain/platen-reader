@@ -197,7 +197,7 @@ extension PDFReaderModel: HighlightCommands {
             cfi: place.text, text: words, chapter: chapterLabel(ofPage: place.firstPage),
             page: pageLabel(place.firstPage), fraction: place.fraction(pageCount: pageCount), withNote: withNote)
         var added: BookRecord.Highlight?
-        changeHighlights { added = $0.addHighlight(draft, style: .lastUsed) }
+        changeAnnotations { added = $0.addHighlight(draft, style: .lastUsed) }
         highlightHost?.highlightClearSelection()
         highlightHost?.highlightAnnounce(String(localized: "Highlighted"))
         if withNote, let added { highlightHost?.highlightEditNote(added) }
@@ -205,16 +205,16 @@ extension PDFReaderModel: HighlightCommands {
 
     func setHighlightStyle(id: String, style: BookRecord.HighlightStyle) {
         BookRecord.HighlightStyle.lastUsed = style // the next one takes it too
-        changeHighlights { $0.updateHighlight(id: id) { $0.style = style } }
+        changeAnnotations { $0.updateHighlight(id: id) { $0.style = style } }
     }
 
     func setHighlightNote(id: String, note: String) {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        changeHighlights { $0.updateHighlight(id: id) { $0.note = trimmed.isEmpty ? nil : note } }
+        changeAnnotations { $0.updateHighlight(id: id) { $0.note = trimmed.isEmpty ? nil : note } }
     }
 
     func removeHighlight(id: String) {
-        changeHighlights { $0.highlightList.removeAll { $0.id == id } }
+        changeAnnotations { $0.removeHighlight(id: id) }
         highlightHost?.highlightAnnounce(String(localized: "Highlight removed"))
     }
 

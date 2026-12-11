@@ -56,7 +56,7 @@ Platen stores one JSON file per book:
 
 ## Cross-device position (iCloud)
 
-At the reader's request (8 Dec 2026), the last place in each book is shared between the reader's devices (iPhone, iPad, Mac) through iCloud key-value storage: a small store the system keeps in step between every device signed in to the same iCloud account. There is no login and no server: the device's own iCloud account is used, and the system's iCloud service does the syncing, so the app opens no connection of its own. With no iCloud account, or the setting off, nothing is read or written and books open where this device left them, as before. Bookmarks, highlights and everything else stay on each device.
+At the reader's request (8 Dec 2026), the last place in each book is shared between the reader's devices (iPhone, iPad, Mac) through iCloud key-value storage: a small store the system keeps in step between every device signed in to the same iCloud account. There is no login and no server: the device's own iCloud account is used, and the system's iCloud service does the syncing, so the app opens no connection of its own. With no iCloud account, or the setting off, nothing is read or written and books open where this device left them, as before. Bookmarks, highlights and notes are shared too since 10 Dec 2026 (next section); everything else stays on each device.
 
 One entry per book, under the same key as its local file (so the same book matches on every device wherever its file is kept):
 
@@ -79,9 +79,32 @@ What happens when a book opens:
 - The shared place is newer than this device's own (`lastRead`, else `lastOpened`) and somewhere else (another page of a PDF; half a percent or more of a book, about two pages of a novel): the book opens where this device left it and asks "Continue from iPhone at 62%?", with Continue and Stay. The page does not move until the reader chooses; Continue is a jump like any other, so Back returns. The same question comes if a newer place arrives while the book is open.
 - Opening a book is not reading it: nothing is shared or dated until the reader moves to another page, and nothing while the question is waiting, so opening a book at an old place here never overwrites a newer one from another device.
 
-Settings › Sync Reading Position with iCloud (on by default; in the Mac's Settings › Advanced) turns it off. Settings › Advanced › Clear removes the shared places along with the local files. Automated runs (`PLATEN_TEST_HOME`) keep the shared places in memory, never in iCloud.
+Settings › Sync with iCloud (on by default; in the Mac's Settings › Advanced) turns it off: one switch for the place and for bookmarks, highlights and notes (`syncPositionWithICloud`, its first name). Settings › Advanced › Clear removes the shared places along with the local files. Automated runs (`PLATEN_TEST_HOME`) keep the shared places in memory, never in iCloud.
 
 The iOS app, the Mac App Store build and the direct-download build share one store (`com.apple.developer.ubiquity-kvstore-identifier`: the team ID and the bundle ID they all use). Everyday Debug builds of the Mac app are signed ad hoc, which cannot carry iCloud, so they do not sync; the direct-download build syncs only when it is signed with a Developer ID profile allowing iCloud (docs/updates.md, "iCloud").
+
+## Cross-device bookmarks, highlights and notes (iCloud)
+
+At the reader's request (10 Dec 2026), a book's bookmarks, and its highlights and notes, are shared between the reader's devices in the same way and under the same switch (`Shared/AnnotationSync.swift`; the store and the setting are `Shared/CloudSync.swift`). One entry per book that has any:
+
+```
+"ann.<key>" → zlib( {"v":1,"t":1765190000,"b":[…bookmarks…],"h":[…highlights…],"x":[…removals…]} )
+```
+
+`b` and `h` are as in the book's own file (times as seconds since 1970); `x` is what was removed and when; `t` is when the entry was written. The JSON is compressed (text shrinks to about a third).
+
+The entry is the merge of every device's copy (`PlatenCore/BookAnnotations.swift`, where every change to a book's annotations is also made):
+
+- Everything either device has is kept: a bookmark is known by its place, a highlight by its `id`.
+- A highlight changed on two devices keeps the later change (colour and note together): latest edit wins. A highlight's `modified` is when it was last changed; absent if never.
+- Removing a bookmark or highlight leaves a record in the book's file, `deleted` (`kind`, the bookmark's `cfi` or the highlight's `id`, and `time`), so the other devices remove it too. A copy changed after the removal (a note edited on the iPad after the highlight was removed on the phone) brings it back rather than losing the edit. Removal records are dropped after 180 days; a device away for longer hands the item back.
+- Times are whole seconds, and a change is always dated after the one before it, so the merge ends the same on every device whichever order the copies meet in.
+
+A device brings a book in step when the book opens, when the reader changes a bookmark or highlight, and when another device's change arrives while the book is open (the lists and the page update at once). A missing entry only means "nothing shared yet": it never removes anything.
+
+Room and timing: Apple allows 1 MB in all, of which the places use up to about 75 KB. Annotations keep to 600 KB and 400 books; past that, the books changed longest ago stop being shared (their entries are removed, each device keeps its own copy, and they are shared again when next changed). One book's entry over 150 KB is not shared. A book is written at most every 10 seconds, and when it closes or the app steps back.
+
+Settings › Advanced › Clear removes the shared entries with the local files. Another device that still has a book's annotations shares them again when that book is next opened there, so to clear everywhere, clear on each device. Automated runs (`PLATEN_TEST_HOME`) keep the entries in memory, never in iCloud. The same book is needed on both devices, as for the place: annotations are keyed by the book's identity.
 
 ## Recents (iOS and Mac)
 

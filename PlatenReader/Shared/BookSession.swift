@@ -115,6 +115,7 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
 
     deinit {
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
+        if let annotationObserver { NotificationCenter.default.removeObserver(annotationObserver) }
     }
 
     // MARK: - Opening
@@ -206,6 +207,9 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
         default:
             break
         }
+        // Bookmarks and highlights made on other devices join this one's
+        // (AnnotationSync); the record is saved with them when the book is.
+        AnnotationSync.shared.reconcile(&record)
         record.lastKnownPath = url.path
         record.lastOpened = Date()
         self.record = record
@@ -293,6 +297,7 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
         // The window is closing or the app stepping back: the place goes to
         // iCloud now, if it was waiting.
         PositionSync.shared.flush(key: record.key)
+        AnnotationSync.shared.flush(key: record.key)
     }
 
     // MARK: - The place on other devices (PositionSync)
@@ -305,11 +310,20 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
     /// must not overwrite a newer one from another device.
     private var hasMovedSinceOpening = false
     private var syncObserver: NSObjectProtocol?
+    private var annotationObserver: NSObjectProtocol?
 
     /// A newer place arriving from another device while the book is open is
     /// offered too, once the reader has settled here.
     private func watchForOtherDevices() {
         guard syncObserver == nil else { return }
+        // Bookmarks and highlights changed on another device join in at once.
+        annotationObserver = NotificationCenter.default.addObserver(
+            forName: AnnotationSync.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self, let record = self.record,
+                  (note.userInfo?["keys"] as? [String])?.contains(record.key) == true else { return }
+            self.annotationsChanged(record)
+        }
         syncObserver = NotificationCenter.default.addObserver(
             forName: PositionSync.didChangeNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -380,7 +394,7 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
 
         case .addBookmark(let draft):
             guard var record, record.addBookmark(draft) else { break }
-            saveBookmarks(record)
+            annotationsChanged(record)
             host?.sessionAnnounce(String(localized: "Bookmark added"))
             host?.sessionBookmarkAdded()
 
@@ -391,7 +405,7 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
             guard var record else { break }
             let style = BookRecord.HighlightStyle.lastUsed
             let highlight = record.addHighlight(draft, style: style)
-            saveHighlights(record)
+            annotationsChanged(record)
             host?.sessionAnnounce(String(localized: "Highlighted"))
             if draft.withNote { host?.sessionEditNote(highlight) }
 
@@ -496,8 +510,8 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
 
     func removeBookmark(cfi: String) {
         guard var record else { return }
-        record.bookmarks.removeAll { $0.cfi == cfi }
-        saveBookmarks(record)
+        record.removeBookmarks { $0.cfi == cfi }
+        annotationsChanged(record)
     }
 
     // MARK: - Highlights (HighlightCommands)
@@ -519,8 +533,8 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
 
     func removeHighlight(id: String) {
         guard var record else { return }
-        record.highlightList.removeAll { $0.id == id }
-        saveHighlights(record)
+        record.removeHighlight(id: id)
+        annotationsChanged(record)
         host?.sessionAnnounce(String(localized: "Highlight removed"))
     }
 
@@ -538,7 +552,7 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
     private func changeHighlight(id: String, _ change: (inout BookRecord.Highlight) -> Void) {
         guard var record else { return }
         record.updateHighlight(id: id, change)
-        saveHighlights(record)
+        annotationsChanged(record)
     }
 
     func search(_ query: String) {
@@ -752,18 +766,23 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
 
     // MARK: - Helpers
 
-    private func saveBookmarks(_ record: BookRecord) {
+    /// The bookmarks or highlights changed, here or on another device:
+    /// they are brought in step with the reader's other devices
+    /// (AnnotationSync), saved at once, and shown in the lists and on the
+    /// page (only what differs is sent to the page).
+    private func annotationsChanged(_ changed: BookRecord) {
+        var record = changed
+        AnnotationSync.shared.reconcile(&record)
         self.record = record
-        state.bookmarks = record.bookmarks
-        PositionStore.shared.saveNow(record) // bookmarks are saved at once
-        sendBookmarksToPage()
-    }
-
-    private func saveHighlights(_ record: BookRecord) {
-        self.record = record
-        state.highlights = record.highlightList
-        PositionStore.shared.saveNow(record) // saved at once, as bookmarks are
-        sendHighlightsToPage()
+        PositionStore.shared.saveNow(record)
+        if state.bookmarks != record.bookmarks {
+            state.bookmarks = record.bookmarks
+            sendBookmarksToPage()
+        }
+        if state.highlights != record.highlightList {
+            state.highlights = record.highlightList
+            sendHighlightsToPage()
+        }
     }
 
     private func sendHighlightsToPage() {

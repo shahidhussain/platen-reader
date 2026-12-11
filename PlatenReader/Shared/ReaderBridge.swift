@@ -380,36 +380,17 @@ enum ReaderMessage: Equatable {
 
 extension BookRecord {
     /// Adds the bookmark the page asked for (its first word, its text and
-    /// where it is), keeping the list in reading order. Returns false if
-    /// that place is already bookmarked.
+    /// where it is). Returns false if that place is already bookmarked.
     mutating func addBookmark(_ draft: ReaderMessage.BookmarkDraft) -> Bool {
-        guard !bookmarks.contains(where: { $0.cfi == draft.cfi }) else { return false }
-        bookmarks.append(Bookmark(cfi: draft.cfi, snippet: draft.snippet, chapter: draft.chapter,
-                                  page: draft.page, fraction: draft.fraction))
-        bookmarks.sort { ($0.fraction ?? 0) < ($1.fraction ?? 0) }
-        return true
+        add(Bookmark(cfi: draft.cfi, snippet: draft.snippet, chapter: draft.chapter,
+                     page: draft.page, fraction: draft.fraction))
     }
 
-    /// Adds the highlight the page asked for, in `style`, keeping the list
-    /// in reading order, and returns it. Highlighting exactly the same words
-    /// again gives the existing highlight the new style instead.
+    /// Adds the highlight the page (or a PDF's selection) asked for, in
+    /// `style`, and returns it. Highlighting exactly the same words again
+    /// gives the existing highlight the new style instead.
     mutating func addHighlight(_ draft: ReaderMessage.HighlightDraft, style: HighlightStyle) -> Highlight {
-        if let i = highlightList.firstIndex(where: { $0.cfi == draft.cfi }) {
-            highlightList[i].style = style
-            return highlightList[i]
-        }
-        let highlight = Highlight(cfi: draft.cfi, style: style, text: draft.text, chapter: draft.chapter,
-                                  page: draft.page, fraction: draft.fraction)
-        var list = highlightList
-        list.append(highlight)
-        list.sort { ($0.fraction ?? 0) < ($1.fraction ?? 0) }
-        highlightList = list
-        return highlight
-    }
-
-    /// Changes one highlight (by its id); does nothing if it has gone.
-    mutating func updateHighlight(id: String, _ change: (inout Highlight) -> Void) {
-        guard let i = highlightList.firstIndex(where: { $0.id == id }) else { return }
-        change(&highlightList[i])
+        add(Highlight(cfi: draft.cfi, style: style, text: draft.text, chapter: draft.chapter,
+                      page: draft.page, fraction: draft.fraction))
     }
 }
