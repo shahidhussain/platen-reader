@@ -15,7 +15,7 @@
 //   state.js        what the modules share (the foliate view, settings)
 //   bridge.js       post() to Swift
 //   layout.js       settings → book CSS and page layout
-//   bookfixes.js    unreadable colours, publisher font sizes, wide tables
+//   bookfixes.js    unreadable colours, publisher font sizes, wide tables, MathML
 //   input.js        clicks, pictures, selection, trackpad swipes
 //   pagenumbers.js  numbers under each page
 //   bookmarks.js    ribbons and bookmarking
@@ -29,7 +29,7 @@
 import './foliate/view.js'
 import { EPUB } from './foliate/epub.js'
 import { reader } from './modules/state.js'
-import { applyJustification, auditColours, ensureReadableColours, fitLonePicture, fitOverflowingPictures, fitWideTables, normaliseBodyTextSize, overflowingPictures, rescalePublisherFontSizes } from './modules/bookfixes.js'
+import { applyJustification, auditColours, ensureReadableColours, fitLonePicture, fitOverflowingPictures, fitWideTables, fixMathML, normaliseBodyTextSize, overflowingPictures, rescalePublisherFontSizes } from './modules/bookfixes.js'
 import { pagesOnScreen, scheduleRibbons, setBookmarkList, setControlsVisible as ribbonsWithControls, setRibbonMotion, toggleBookmark } from './modules/bookmarks.js'
 import { post } from './modules/bridge.js'
 import { sendContents } from './modules/contents.js'
@@ -264,6 +264,32 @@ const onRelocate = ({ detail }) => {
     }
 }
 
+// Where each picture on screen is, [x, y, width, height] in window
+// coordinates, cut to the window: every <img>, <svg> (drawings, and the
+// covers wrapped in one), <video> and <canvas> in the sections showing.
+function pictureRects() {
+    const rects = []
+    for (const { doc } of reader.view?.renderer?.getContents?.() ?? []) {
+        const frame = doc?.defaultView?.frameElement
+        if (!frame) continue
+        // From the frame's coordinates to the window's: the frame may be
+        // scrolled out to the side (paginated mode) or scaled (fixed layout).
+        const f = frame.getBoundingClientRect()
+        const scale = frame.offsetWidth ? f.width / frame.offsetWidth : 1
+        for (const picture of doc.querySelectorAll('img, svg, video, canvas')) {
+            // A picture split over two pages has a box for each part.
+            for (const r of picture.getClientRects()) {
+                const left = Math.max(0, f.left + r.left * scale)
+                const top = Math.max(0, f.top + r.top * scale)
+                const right = Math.min(innerWidth, f.left + r.right * scale)
+                const bottom = Math.min(innerHeight, f.top + r.bottom * scale)
+                if (right - left > 1 && bottom - top > 1) rects.push([left, top, right - left, bottom - top])
+            }
+        }
+    }
+    return rects
+}
+
 // ---------------------------------------------------------------------------
 // Commands from Swift
 
@@ -288,6 +314,8 @@ window.platen = {
             reader.settings = options.settings
             reader.view.addEventListener('relocate', onRelocate)
             reader.view.addEventListener('load', ({ detail: { doc, index } }) => {
+                // Formulas the book wrote in a way WebKit will not draw.
+                fixMathML(doc)
                 if (!reader.isFixedLayout) {
                     rescalePublisherFontSizes(doc)
                     ensureReadableColours(doc)
@@ -419,6 +447,11 @@ window.platen = {
         .filter(r => r && r.width > 1 && r.height > 1 && r.right > 0 && r.left < innerWidth
             && r.bottom > 0 && r.top < innerHeight)
         .map(r => [r.left, r.top, r.width, r.height]),
+    // Where the pictures on screen are (photographs, drawings, video), as
+    // pageRects gives pages: ambient light round a page of text is made
+    // from these alone, so coloured text (a contents page of orange links)
+    // no longer tints it (the reader saw it, 12 Dec 2026).
+    pictureRects,
     // iOS: the picture under a held finger, sent as an 'image' message.
     pictureAt,
     // iOS, during a page turn: is the new page a picture-only page?

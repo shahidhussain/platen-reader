@@ -545,30 +545,37 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
         pageSnapshot(config, withGlow: true, done: done)
     }
 
-    /// What the glow is made from: a small picture of the page; or, on a
-    /// page that is one picture, that picture alone, so its colours fill
-    /// the glow all round, above and below it too, as a PDF page's do (from
-    /// the whole page, the room round the picture made a plain glow there).
+    /// What the glow is made from. Round a page of text, the page's
+    /// pictures alone (`AmbientGlow.picturesOnly`): the glow is for
+    /// pictures, and coloured text (a contents page of orange links) used
+    /// to tint it, as the bookmark's ribbon once did (device testing, 26 Nov
+    /// and 12 Dec 2026). A page with no pictures has a plain glow.
+    ///
+    /// On a page that is one picture, that picture alone, so its colours
+    /// fill the glow all round, above and below it too, as a PDF page's do
+    /// (from the whole page, the room round the picture made a plain glow
+    /// there).
     ///
     /// A fixed-layout book (a picture book set page by page) is the same:
     /// its page is drawn alone in the middle of the screen, so a picture of
     /// the whole screen was mostly the dark room round it, and the glow
     /// came out as faint smudges at the corners (Lory Dory, device testing,
     /// 21 Nov 2026). The glow is made from the page (or spread) alone, as a
-    /// PDF's is.
+    /// PDF's is: such a page is a picture, lettering and all.
     private func glowSource(_ configuration: WKSnapshotConfiguration, done: @escaping (UIImage?) -> Void) {
         if !lonePictureView.isHidden, let picture = lonePictureView.image { return done(picture) }
         guard state.isFixedLayout else {
-            // A bookmarked page: not the strip at the top where its ribbon
-            // hangs, whose orange otherwise tinted the glow beside it (device
-            // testing, 26 Nov 2026). The rest of the page stretches to fill
-            // the glow, which is a soft blur either way.
-            if state.isPageBookmarked {
-                let clear: CGFloat = 64
-                configuration.rect = CGRect(x: 0, y: clear, width: webView.bounds.width,
-                                            height: max(1, webView.bounds.height - clear))
+            session.pictureRects { [weak self] pictures in
+                guard let self else { return done(nil) }
+                let size = self.webView.bounds.size
+                let paper = self.currentTheme.uiBackground.cgColor
+                self.pageSnapshot(configuration) { image in
+                    guard let page = image?.cgImage else { return done(image) }
+                    done(AmbientGlow.picturesOnly(page, size: size, pictures: pictures, paper: paper)
+                        .map { UIImage(cgImage: $0) })
+                }
             }
-            return pageSnapshot(configuration, done: done)
+            return
         }
         session.fixedLayoutPageRects { [weak self] rects in
             guard let self else { return done(nil) }

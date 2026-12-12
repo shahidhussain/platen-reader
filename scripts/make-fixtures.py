@@ -488,6 +488,22 @@ def main():
     made.append(simple("scripted.epub", "Scripted Content", [("s.xhtml", script)],
                        manifest_extra=[]))
 
+    # Mathematics written in ways WebKit will not draw as it stands (GitHub
+    # issue 89): MathML's namespace declared under a prefix and never used
+    # (so the formula is really XHTML, and showed as running text), and
+    # MathML properly prefixed (which showed as nothing). Both are rebuilt as
+    # plain MathML when the chapter loads (bookfixes.js).
+    mathml = "http://www.w3.org/1998/Math/MathML"
+    unused_prefix = (f'<math xmlns:m="{mathml}" display="block"><mtable>'
+                     + "".join(f"<mtr><mtd><msup><mn>10</mn><mn>{n}</mn></msup></mtd><mtd><mo>=</mo></mtd>"
+                               f"<mtd><mn>{10 ** n}</mn></mtd></mtr>" for n in (1, 2, 3))
+                     + "</mtable></math>")
+    prefixed = (f'<m:math xmlns:m="{mathml}"><m:mfrac><m:mrow><m:mi>a</m:mi><m:mo>+</m:mo><m:mi>b</m:mi></m:mrow>'
+                "<m:mn>2</m:mn></m:mfrac></m:math>")
+    plain = f'<math xmlns="{mathml}"><msqrt><mi>x</mi></msqrt></math>'
+    made.append(simple("mathml.epub", "Mathematics", [("m.xhtml", xhtml(
+        "Mathematics", f"<h1>Powers of ten</h1>{unused_prefix}<p>A half of the sum: {prefixed}, and a root: {plain}.</p>"))]))
+
     # Remote resources: must be blocked (no broken-image network request).
     remote = xhtml("Remote", '<h1>Remote image below is blocked</h1><p><img src="https://example.com/tracker.png" alt="(blocked remote image)"/></p>')
     made.append(simple("remote-resource.epub", "Remote Resources", [("r.xhtml", remote)]))

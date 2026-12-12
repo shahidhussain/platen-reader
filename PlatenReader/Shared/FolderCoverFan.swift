@@ -1,5 +1,7 @@
+import ImageIO
 import PlatenCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The picture at the start of a row in the Home tab's folder list: a small
 /// fan of three of the folder's covers, so folders are told apart at a
@@ -18,8 +20,13 @@ import SwiftUI
 /// Nothing here touches the folder or its books, which may be on a share
 /// that has gone away: the covers come from what was saved when the folder
 /// was last shown (its listing in `FolderListingCache`, and the covers in
-/// `CoverCache`, both on this device), and the three chosen are copied
-/// aside, so they stay even if those caches are cleared.
+/// `CoverCache`, both on this device), and from a small pool of covers the
+/// folder's grid has shown (`FolderFans.noteSeen`). The three chosen are
+/// copied aside, in a place the system does not clear (Application Support,
+/// not Caches, which iOS empties when storage runs short and which took the
+/// fans, their listings and the covers all at once: a folder showed its
+/// glyph again though the app had seen its covers, 12 Dec 2026). So a folder
+/// shows the glyph only until its books have been seen once.
 struct FolderRowPicture: View {
     static let showsCovers = true
 
@@ -100,8 +107,11 @@ struct FolderRowPicture: View {
 /// On a new day three others are drawn at random from the books whose
 /// covers are real pictures (avoiding yesterday's where the folder has
 /// enough): books in the folder's saved listing (not its subfolders'),
-/// and books only in iCloud (by iCloud's thumbnail of them). If none can be found (the folder has not been opened lately),
-/// yesterday's stay. Each choice is logged with its counts ("folder fan:").
+/// and books only in iCloud (by iCloud's thumbnail of them); and, where
+/// those fall short (the caches were emptied, or the listing's keys no longer
+/// match), the pool of covers the grid showed. If none can be found (the
+/// folder has not been opened lately), yesterday's stay. Each choice is
+/// logged with its counts ("folder fan:").
 @MainActor
 enum FolderFans {
     static let count = 3
@@ -112,6 +122,9 @@ enum FolderFans {
     /// The listing each folder's covers were last searched in, so a fan
     /// still short of three is searched again only when that has changed.
     private static var lastSearched: [RecentItem.ID: [FolderEntry]] = [:]
+    /// How many covers the pool held then: more having been seen since is a
+    /// reason to look again too.
+    private static var lastPoolCount: [RecentItem.ID: Int] = [:]
 
     private struct Record: Codable {
         var day: String
@@ -130,9 +143,22 @@ enum FolderFans {
         let isPDF: Bool
     }
 
-    private static var directory: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("FolderFans", isDirectory: true)
+    /// Where the fans and the pool are kept: Application Support, which the
+    /// system never empties, and out of backups (they can all be made again).
+    /// A few hundred kilobytes in all: three pictures a folder, and a pool
+    /// of small ones.
+    private nonisolated static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Platen Reader", isDirectory: true)
+            .appendingPathComponent("Folder Fans", isDirectory: true)
+    }
+
+    private nonisolated static func makeDirectory(_ url: URL) {
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var folder = directory
+        try? folder.setResourceValues(values)
     }
 
     private static func recordURL(_ id: RecentItem.ID) -> URL {
@@ -165,7 +191,9 @@ enum FolderFans {
         // Topping up looks again only once the folder's listing has changed
         // (more covers read since): before, a folder with too few covers was
         // searched again on every return to Home, for nothing.
-        let unchanged = !newDay && lastSearched[id] == listing
+        let folder = RecentItem.pathURL(item.path)
+        let pooled = poolCount(of: folder)
+        let unchanged = !newDay && lastSearched[id] == listing && lastPoolCount[id] == pooled
         if wanted > 0, !unchanged {
             let keep = newDay ? [] : (record?.keys ?? [])
             let keepTitles = newDay ? [] : (record?.titles ?? [])
@@ -177,14 +205,22 @@ enum FolderFans {
             let (found, picked): (Int, [Pick]) = await withCheckedContinuation { continuation in
                 DispatchQueue.global(qos: .utility).async {
                     let books = candidates(in: listing)
-                    continuation.resume(returning: (books.count, pick(wanted, from: books, excluding: Set(keep),
-                                                                      titles: Set(keepTitles), avoiding: avoid)))
+                    var chosen = pick(wanted, from: books, excluding: Set(keep),
+                                      titles: Set(keepTitles), avoiding: avoid)
+                    // Short of covers (the caches were emptied, say): from
+                    // the pool of those the grid has shown.
+                    if chosen.count < wanted {
+                        chosen += poolPicks(wanted - chosen.count, in: folder,
+                                            titles: Set(keepTitles + chosen.map(\.title)), avoiding: avoid)
+                    }
+                    continuation.resume(returning: (books.count, chosen))
                 }
             }
             lastSearched[id] = listing
-            log.info("folder fan: \(found, privacy: .public) books to look at, \(picked.count, privacy: .public) picked, \(saved.count, privacy: .public) kept, \(newDay ? "new day" : "topping up", privacy: .public)")
+            lastPoolCount[id] = pooled
+            log.info("folder fan: \(found, privacy: .public) books to look at, \(pooled, privacy: .public) in the pool, \(picked.count, privacy: .public) picked, \(saved.count, privacy: .public) kept, \(newDay ? "new day" : "topping up", privacy: .public)")
             if !picked.isEmpty {
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                makeDirectory(directory)
                 if newDay {
                     for index in 0..<count { try? FileManager.default.removeItem(at: pictureURL(id, index)) }
                     files = []
@@ -246,7 +282,7 @@ enum FolderFans {
                               modified: entry.modified ?? .distantPast)
     }
 
-    private struct Pick: Sendable {
+    struct Pick: Sendable {
         let key: String
         let title: String
         let file: URL
@@ -271,10 +307,96 @@ enum FolderFans {
             // A PDF's "cover" is its first page: left out when that is a
             // page of text, which would show as a blank card.
             if book.isPDF, CoverLook.isTextLike(file: image) { continue }
-            let title = (entry.info.title ?? book.name).lowercased()
+            let title = titleID(entry.info.title ?? book.name)
             guard titles.insert(title).inserted else { continue }
             let pick = Pick(key: book.key, title: title, file: image)
             if avoid.contains(book.key) { seen.append(pick) } else { fresh.append(pick) }
+            if fresh.count == wanted { break }
+        }
+        return Array((fresh + seen).prefix(wanted))
+    }
+
+    // MARK: - The pool of covers seen
+
+    /// The most covers kept for one folder: plenty to draw three from each
+    /// day for a long time, small enough to cost nothing (about 5 KB each).
+    private nonisolated static let poolLimit = 36
+    /// The longest side of a pool picture, in pixels: a fan card is 24 by 36
+    /// points, so this is sharp at 3×.
+    private nonisolated static let poolPixels = 160
+
+    nonisolated static func poolDirectory(of folder: URL) -> URL {
+        directory.appendingPathComponent("Pool-" + CoverCache.key(path: FolderScanner.canonicalPath(folder), size: 0,
+                                                                  modified: .distantPast), isDirectory: true)
+    }
+
+    /// A title as a name that never changes and holds no odd characters.
+    private nonisolated static func titleID(_ title: String) -> String {
+        CoverCache.key(path: title.lowercased(), size: 0, modified: .distantPast)
+    }
+
+    /// A folder's grid has shown these covers: a small copy of each goes in
+    /// the folder's pool, from which its fan is drawn whenever the saved
+    /// listing and cover cache cannot supply one. This is what makes the
+    /// folder glyph "only for a folder never seen". Works in the background;
+    /// a text-like PDF page is left out, as for fans.
+    nonisolated static func noteSeen(in folder: URL, covers: [(title: String, image: URL, isPDF: Bool)]) {
+        guard !covers.isEmpty else { return }
+        DispatchQueue.global(qos: .utility).async {
+            let pool = poolDirectory(of: folder)
+            makeDirectory(pool)
+            let manager = FileManager.default
+            var names = Set((try? manager.contentsOfDirectory(atPath: pool.path)) ?? [])
+            // Once the pool is full only one new cover joins each time (in
+            // place of a random one), so it turns over slowly rather than
+            // being rewritten at every redraw.
+            var room = names.count >= poolLimit ? 1 : 12
+            for cover in covers.shuffled() where room > 0 {
+                let name = titleID(cover.title) + ".jpg"
+                guard !names.contains(name) else { continue }
+                if cover.isPDF, CoverLook.isTextLike(file: cover.image) { continue }
+                guard let small = thumbnail(of: cover.image) else { continue }
+                if names.count >= poolLimit, let gone = names.randomElement() {
+                    try? manager.removeItem(at: pool.appendingPathComponent(gone))
+                    names.remove(gone)
+                }
+                if (try? small.write(to: pool.appendingPathComponent(name), options: .atomic)) != nil { names.insert(name) }
+                room -= 1
+            }
+        }
+    }
+
+    /// A small JPEG of a cover picture.
+    private nonisolated static func thumbnail(of file: URL) -> Data? {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: poolPixels,
+              ] as CFDictionary) else { return nil }
+        let data = NSMutableData()
+        guard let out = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(out, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        return CGImageDestinationFinalize(out) ? data as Data : nil
+    }
+
+    /// How many covers the folder's pool holds.
+    nonisolated static func poolCount(of folder: URL) -> Int {
+        ((try? FileManager.default.contentsOfDirectory(atPath: poolDirectory(of: folder).path)) ?? []).count
+    }
+
+    /// Covers from the pool, at random, to make up `wanted`: not those
+    /// already chosen (`chosen`, by title) and not yesterday's if there are
+    /// others (`avoid`, by pool name).
+    nonisolated static func poolPicks(_ wanted: Int, in folder: URL, titles chosen: Set<String>,
+                                              avoiding avoid: Set<String>) -> [Pick] {
+        let pool = poolDirectory(of: folder)
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: pool.path)) ?? [])
+            .filter { $0.hasSuffix(".jpg") }.shuffled()
+        var fresh: [Pick] = [], seen: [Pick] = []
+        for name in names where !chosen.contains(String(name.dropLast(4))) {
+            let pick = Pick(key: name, title: String(name.dropLast(4)), file: pool.appendingPathComponent(name))
+            if avoid.contains(name) { seen.append(pick) } else { fresh.append(pick) }
             if fresh.count == wanted { break }
         }
         return Array((fresh + seen).prefix(wanted))

@@ -1,5 +1,5 @@
 // Platen Reader: Fixes applied to each section of a book as it loads: unreadable colours,
-// publisher font sizes and tables wider than a page.
+// publisher font sizes, tables wider than a page and mathematics.
 
 import { reader } from './state.js'
 
@@ -409,4 +409,49 @@ function applyJustification(doc, justify) {
     }
 }
 
-export { applyBodyTextSize, applyJustification, auditColours, ensureReadableColours, fitLonePicture, fitOverflowingPictures, fitWideTables, normaliseBodyTextSize, overflowingPictures, rescalePublisherFontSizes }
+// ---------------------------------------------------------------------------
+// Mathematics (MathML)
+//
+// WebKit draws MathML only when a formula's elements are in the MathML
+// namespace *and* written without a prefix. Books get both wrong:
+// - <math xmlns:m="http://www.w3.org/1998/Math/MathML"> declares the
+//   namespace under a prefix and never uses it, so by XML's rules the formula
+//   is ordinary XHTML and its contents ran together as plain text: a table of
+//   powers of ten came out as "101=10102=100103=1000" (GitHub issue 89;
+//   Calibre forgives it);
+// - <m:math> with <m:mrow>, <m:mi>… inside is correct, and common from
+//   publishers' tools, but WebKit gave it no width, so nothing showed at all.
+// So when a section loads, each such formula is rebuilt, element for element,
+// as plain MathML. The structure is unchanged (so positions in the book,
+// which count elements, still hold); only the names are put right.
+const mathML = 'http://www.w3.org/1998/Math/MathML'
+const xhtml = 'http://www.w3.org/1999/xhtml'
+const xmlNames = 'http://www.w3.org/2000/xmlns/'
+
+function fixMathML(doc) {
+    // The outermost formulas that need it: "math" as XHTML, or as MathML
+    // under a prefix. (A formula inside one of these is rebuilt with it.)
+    const needsFix = el => el.localName === 'math'
+        && (el.namespaceURI === xhtml || (el.namespaceURI === mathML && el.prefix))
+    const formulas = [...doc.getElementsByTagName('*')].filter(needsFix)
+    for (const formula of formulas) {
+        if (!formula.isConnected) continue // inside one already rebuilt
+        // Its own elements are those in its (wrong or prefixed) namespace;
+        // anything else inside it (a picture, say) is kept as it is.
+        const own = formula.namespaceURI
+        const rebuild = node => {
+            if (node.nodeType !== Node.ELEMENT_NODE || node.namespaceURI !== own) return node.cloneNode(true)
+            const el = doc.createElementNS(mathML, node.localName)
+            for (const attribute of node.attributes) {
+                if (attribute.namespaceURI === xmlNames) continue // the xmlns declarations
+                if (attribute.namespaceURI) el.setAttributeNS(attribute.namespaceURI, attribute.name, attribute.value)
+                else el.setAttribute(attribute.name, attribute.value)
+            }
+            for (const child of node.childNodes) el.append(rebuild(child))
+            return el
+        }
+        formula.replaceWith(rebuild(formula))
+    }
+}
+
+export { applyBodyTextSize, applyJustification, auditColours, ensureReadableColours, fitLonePicture, fitOverflowingPictures, fitWideTables, fixMathML, normaliseBodyTextSize, overflowingPictures, rescalePublisherFontSizes }

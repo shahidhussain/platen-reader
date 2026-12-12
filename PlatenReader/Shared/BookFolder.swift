@@ -711,6 +711,12 @@ final class FolderModel: NSObject, ObservableObject {
         }
         covers = newCovers
         coverFiles = newFiles
+        // What the grid has shown is what the folder's fan on Home is drawn
+        // from, whatever happens to the caches (`FolderFans.noteSeen`).
+        FolderFans.noteSeen(in: folder, covers: ready.compactMap { url, made in
+            guard let image = made.imageURL else { return nil }
+            return (made.info.title ?? url.deletingPathExtension().lastPathComponent, image, url.pathExtension.lowercased() == "pdf")
+        })
     }
 
     /// The cover of a book in iCloud only, without downloading the book.

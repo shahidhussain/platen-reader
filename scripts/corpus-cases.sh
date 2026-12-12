@@ -19,6 +19,10 @@ check case-mismatch.epub      "$TEXT"                                  "Case mis
 check unicode-names.epub      "$TEXT"                                  "Café chapter"
 check scripted.epub           "'heading: '+platen.view.renderer.getContents()[0].doc.querySelector('h1').textContent" "heading: Scripts are off"
 check remote-resource.epub    "String([...platen.view.renderer.getContents()[0].doc.images].map(i=>i.naturalWidth))" "step result: 0"
+# Formulas are MathML whatever the book called them (GitHub issue 89): all
+# three are unprefixed MathML elements, and each is drawn (has a width); the
+# table of powers is three rows, not one line of running text.
+check mathml.epub             "(d=>'math:'+[...d.querySelectorAll('*')].filter(e=>e.localName==='math').map(e=>(e.namespaceURI.endsWith('MathML')&&!e.prefix&&e.getBoundingClientRect().width>5?'ok':'bad')).join(',')+' rows:'+(r=>r.length===3&&r[0].top<r[1].top&&r[1].top<r[2].top)([...d.querySelectorAll('*')].filter(e=>e.localName==='mtr').map(e=>e.getBoundingClientRect())))(platen.view.renderer.getContents()[0].doc)" "math:ok,ok,ok rows:true"
 check obfuscated-font.epub    "(d=>d.fonts.ready.then(()=>0)&&String([...d.fonts].map(f=>f.family.replace(/\"/g,'')+':'+f.status)))(platen.view.renderer.getContents()[0].doc)" "Obf:loaded"
 check rtl.epub                "String(platen.view.book.dir)"           "step result: rtl"
 check fixed-layout.epub       "String(platen.view.isFixedLayout)"      "step result: true"
