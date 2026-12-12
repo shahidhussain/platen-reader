@@ -1,38 +1,38 @@
 # The Mac App Store build
 
-Platen Reader on the Mac comes two ways, side by side (decided 2 Dec 2026):
+Platen Reader on the Mac comes from the **Mac App Store**, on the same App
+Store listing as the iPhone and iPad app (one bundle ID: universal purchase).
+It is sandboxed, as every Mac App Store app must be, and updated by the
+store. Until 12 Dec 2026 there was also a notarised DMG on GitHub, updated by
+Sparkle; it was dropped then (docs/updates.md says how its readers are told).
 
-- **The download** (a notarised DMG on GitHub, updated by Sparkle;
-  `.github/workflows/release.yml`, docs/updates.md). Not sandboxed.
-- **The Mac App Store**, on the same App Store listing as the iPhone and iPad
-  app (one bundle ID: universal purchase). Sandboxed, as every Mac App Store
-  app must be, updated by the store, with no Sparkle in it.
+## How the store build is made
 
-If few people end up using the download, it may be dropped later in favour of
-the store alone.
+The Mac target's **Release** configuration is the store build, so Xcode's
+Product › Archive makes it, as for iOS:
 
-## What differs in the store build
-
-It is the same Mac target, built with `Config/MacAppStore.xcconfig` laid over
-it on the command line (`xcodebuild … -xcconfig Config/MacAppStore.xcconfig`).
-That file:
-
-- turns on the **App Sandbox** with only what Platen needs
-  (`PlatenReader/PlatenReader-AppStore.entitlements`): books and folders the
-  reader opens, read and write (a picture can be saved where they choose);
+- the **App Sandbox**, with only what Platen needs
+  (`PlatenReader/PlatenReader.entitlements`): books and folders the reader
+  opens, read and write (a picture can be saved where they choose);
   security-scoped bookmarks, so Home's folders, Recent Books and Favourites
-  survive a restart; and network access, used only for the natural voice's
-  one-time download, which the reader agrees to first;
-- compiles with **`APP_STORE`**, which leaves out Sparkle's code
-  (`Updates.swift`: no Check for Updates menu item, no update settings) and
-  the File Types tab's "Make Platen the Default" buttons;
-- **removes Sparkle** from the app: the linker drops the unused framework
-  (`-dead_strip_dylibs`) and the Mac target's "Remove Sparkle (Mac App
-  Store)" build phase deletes the copy the package adds. App Review rejects
-  an app carrying Sparkle's updater helpers.
+  survive a restart; network access, used only for the natural voice's
+  one-time download, which the reader agrees to first; and iCloud key-value
+  storage, for what is shared with the reader's other devices;
+- signed **"Apple Development"** with your team (`DEVELOPMENT_TEAM` in
+  `Config/Local.xcconfig`), so Xcode can make the store profile itself;
+- the **"Unsign Resource Bundles (App Store)"** build phase takes the
+  packages' resource bundles' own signatures off before the app is signed
+  (App Store Connect rejected an upload for one, ITMS-90284; the phase says
+  why).
 
-CI builds it on every pull request and checks it is sandboxed and free of
-Sparkle ("Build the Mac App Store app" in `.github/workflows/ci.yml`).
+Debug builds are none of these: signed ad hoc and not sandboxed, so the
+debug scripts can keep the app's data in a throwaway `PLATEN_TEST_HOME`.
+Check anything that touches files or folders in a Release build too.
+
+CI builds the Release app on every pull request and checks the entitlements
+it is signed with are sandboxed ("Build the Mac App Store app" in
+`.github/workflows/ci.yml`). It builds unsigned: CI has no team, and the
+iCloud entitlement cannot be signed without one.
 
 ### Checked under the sandbox (2 Dec 2026)
 
@@ -90,15 +90,18 @@ iPhone ones; `mac-capture.py` says what each key means.
 
 ### Each release
 
-1. Make sure `Config/Local.xcconfig` has your team ID (it does, for iOS).
-2. Run `scripts/archive-mac-app-store.sh`. It archives the store build signed
-   with your team, numbers the build with the commit count (always higher
-   than the last), checks it is sandboxed and Sparkle-free, and puts it in
-   Xcode's Organizer.
-3. Xcode › Window › Organizer › Archives: select "Platen Reader … Mac App
-   Store", then **Distribute App** › **App Store Connect** › **Distribute**.
-   Leave the options as they are. It takes a few minutes, then App Store
-   Connect processes the build (up to an hour; an email says when).
+1. Make sure `Config/Local.xcconfig` has your team ID, with no condition:
+   `DEVELOPMENT_TEAM = <team ID>` (an older `DEVELOPMENT_TEAM[sdk=iphone*]`
+   line covers iOS only).
+2. In Xcode, choose the **PlatenReader** scheme and **Any Mac** as the
+   destination, then **Product › Archive**. (Or, without Xcode,
+   `scripts/archive-mac-app-store.sh`, which also checks the archive is
+   sandboxed and numbers the build with the commit count.)
+3. The Organizer opens on the archive: **Distribute App** › **App Store
+   Connect** › **Distribute**. Leave "Manage Version and Build Number"
+   ticked, so the build number is higher than the last. It takes a few
+   minutes, then App Store Connect processes the build (up to an hour; an
+   email says when).
 
 ### Once, in App Store Connect (the first Mac release)
 
@@ -134,7 +137,8 @@ iPhone ones; `mac-capture.py` says what each key means.
 ### What a reader sees
 
 - New readers: install from the store; nothing else.
-- Readers moving from the download: on first opening the store copy, their
-  places, bookmarks, Home's lists, voice and settings move in (see above).
-  They can then delete the download copy. Both copies share one bundle ID, so
-  keep only one installed: Finder may open books in either.
+- Readers moving from the old download: its last update window tells them
+  (docs/updates.md). On first opening the store copy, their places,
+  bookmarks, Home's lists, voice and settings move in (see above). They can
+  then delete the download copy. Both copies share one bundle ID, so keep
+  only one installed: Finder may open books in either.

@@ -83,9 +83,6 @@
     "About DRM-Protected Books" : {
 
     },
-    "About once a day, Platen Reader asks its website whether there is a newer version. Nothing about you or your Mac is sent." : {
-
-    },
     "About Platen Reader" : {
 
     },
@@ -227,15 +224,6 @@
 
     },
     "Change the filter to see the other books here." : {
-
-    },
-    "Check for updates automatically" : {
-
-    },
-    "Check for Updates…" : {
-
-    },
-    "Check Now" : {
 
     },
     "Check your connection and try again from Settings › Read Aloud." : {
@@ -532,9 +520,6 @@
     "In the App" : {
 
     },
-    "In the Mac Download" : {
-
-    },
     "In the Natural Voice Download" : {
 
     },
@@ -623,12 +608,6 @@
 
     },
     "Made by Shahid Hussain" : {
-
-    },
-    "Make Platen the Default" : {
-
-    },
-    "Make Platen the Default for All Ebooks" : {
 
     },
     "Making covers: %lld of %lld" : {
@@ -807,9 +786,6 @@
 
     },
     "Plain Text" : {
-
-    },
-    "Plain text is left out, since most text files are not books. Use its own button to open all text files in Platen." : {
 
     },
     "Platen can attach a diagnostics file to your email to help find the cause of a problem. It’s a record of how the app has been running on this device: the app’s version, the kind of device, how long books took to open and any errors. It holds no book titles, file names or searches. You’ll see the email, and can remove the file, before you send it." : {
@@ -1203,9 +1179,6 @@
 
     },
     "Untitled" : {
-
-    },
-    "Updates" : {
 
     },
     "Version %@" : {
