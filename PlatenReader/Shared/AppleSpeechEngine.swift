@@ -73,12 +73,25 @@ final class AppleSpeechEngine: NSObject, SpeechEngine {
         return AVSpeechSynthesisVoice(language: language)
     }
 
+    /// Apple's rate for a speed (1 is normal, 2 twice as fast).
+    ///
+    /// Apple's scale runs from 0 to 1 with 0.5 as the normal pace, and it is
+    /// not a simple multiple. Timed with Apple's own voices on a Mac and in
+    /// the iOS Simulator (12 Dec 2026, the same on both): above normal, each
+    /// 0.1 of rate adds 0.6 to the speed (0.75 is two and a half times, 1 is
+    /// four times); below it, each 0.1 takes off 0.1 (0 is half speed). The
+    /// rate used to be half the speed, so "1.5×" really spoke at 2.5 times,
+    /// "1.25×" at 1.75, and "0.75×" at about 0.9; now each speed is what it
+    /// says, as the natural voice's always were.
+    nonisolated static func rate(forSpeed speed: Double) -> Float {
+        let normal = Double(AVSpeechUtteranceDefaultSpeechRate)
+        let rate = speed >= 1 ? normal + (speed - 1) / 6 : normal - (1 - speed)
+        return Float(min(max(rate, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
+    }
+
     func enqueue(_ sentences: [(id: Int, text: String)], language: String) {
         let voice = voice(for: language)
-        // Apple's scale: 0.5 is a normal pace; speed 1 keeps it.
-        let rate = Float(min(max(Double(AVSpeechUtteranceDefaultSpeechRate) * speed,
-                                 Double(AVSpeechUtteranceMinimumSpeechRate)),
-                             Double(AVSpeechUtteranceMaximumSpeechRate)))
+        let rate = Self.rate(forSpeed: speed)
         for sentence in sentences {
             let utterance = AVSpeechUtterance(string: sentence.text)
             utterance.voice = voice

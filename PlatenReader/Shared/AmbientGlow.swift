@@ -2,7 +2,8 @@ import CoreGraphics
 import CoreImage
 import Foundation
 
-/// The ambient light around a PDF's pages, for both apps: the background
+/// The ambient light around a PDF's pages, for both apps (and round a
+/// book's page, from its pictures alone: `picturesOnly`): the background
 /// coloured by the pages themselves, as an Ambilight television lights the
 /// wall behind it with the colours on screen. The page then sits in a soft
 /// glow of its own colours rather than against a hard edge, and whatever room
@@ -51,6 +52,38 @@ enum AmbientGlow {
                 bitmap.restoreGState()
             }
         }
+    }
+
+    /// A picture of a book's page with everything but its pictures painted
+    /// out in the page's colour: what the glow round a page of text is made
+    /// from. The glow is for pictures; text in a colour (a contents page
+    /// whose links are all orange) used to tint the glow beside it, which
+    /// looked like a fault (the reader saw it, 12 Dec 2026). The bookmark
+    /// ribbon and highlights are left out the same way.
+    ///
+    /// `snapshot` is a picture of an area `size` in points; `pictures` are
+    /// where the pictures are within it, in those points, counted from the
+    /// top left as the page counts them. A page with no pictures gives a
+    /// plain picture of the page's colour, so a plain glow.
+    static func picturesOnly(_ snapshot: CGImage, size: CGSize, pictures: [CGRect], paper: CGColor) -> CGImage? {
+        guard size.width > 0, size.height > 0,
+              let bitmap = CGContext(data: nil, width: snapshot.width, height: snapshot.height, bitsPerComponent: 8,
+                                     bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: snapshot.width, height: snapshot.height)
+        bitmap.setFillColor(paper)
+        bitmap.fill(bounds)
+        // Each picture's place in the snapshot's own pixels, which Core
+        // Graphics counts from the bottom left.
+        let x = bounds.width / size.width, y = bounds.height / size.height
+        let places = pictures.map { picture in
+            CGRect(x: picture.minX * x, y: bounds.height - picture.maxY * y, width: picture.width * x, height: picture.height * y)
+        }.filter { !$0.isEmpty && $0.intersects(bounds) }
+        if !places.isEmpty {
+            bitmap.clip(to: places)
+            bitmap.draw(snapshot, in: bounds)
+        }
+        return bitmap.makeImage()
     }
 
     /// Draws something tiny (`draw`, on `paper`), then makes the glow of it.

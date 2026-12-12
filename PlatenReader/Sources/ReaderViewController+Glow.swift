@@ -173,27 +173,40 @@ extension ReaderViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + (newTheme ? 0.7 : 0.25), execute: work)
     }
 
-    /// What the glow is made from: a small picture of the page; on a
-    /// picture-only page, the picture alone (so its colours fill the glow all
-    /// round); in a fixed-layout book, its page or spread alone, not the
-    /// room round it.
+    /// What the glow is made from: round a page of text, the page's
+    /// pictures alone (`AmbientGlow.picturesOnly`), so coloured text never
+    /// tints it; on a picture-only page, the picture alone (so its colours
+    /// fill the glow all round); in a fixed-layout book, its page or spread
+    /// alone, not the room round it.
     private func glowSource(_ done: @escaping (CGImage?) -> Void) {
         if !lonePictureView.isHidden, let picture = lonePictureView.image?.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             return done(picture)
         }
         let config = WKSnapshotConfiguration()
         config.snapshotWidth = 48
-        let take = { [weak self] in
-            self?.webView.takeSnapshot(with: config) { image, _ in
-                done(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let take = { [weak self] (finish: @escaping (CGImage?) -> Void) in
+            guard let self else { return finish(nil) }
+            self.webView.takeSnapshot(with: config) { image, _ in
+                finish(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
             }
         }
-        guard state.isFixedLayout else { take(); return }
+        guard state.isFixedLayout else {
+            session.pictureRects { [weak self] pictures in
+                guard let self else { return done(nil) }
+                let size = self.webView.bounds.size
+                let paper = self.currentTheme.nsBackground.cgColor
+                // The web view counts from the top left, as the page does.
+                take { page in
+                    done(page.flatMap { AmbientGlow.picturesOnly($0, size: size, pictures: pictures, paper: paper) })
+                }
+            }
+            return
+        }
         session.fixedLayoutPageRects { [weak self] rects in
             guard let self else { return done(nil) }
             let area = rects.reduce(CGRect.null) { $0.union($1) }.intersection(self.webView.bounds)
             if !area.isNull, area.width > 4, area.height > 4 { config.rect = area }
-            take()
+            take(done)
         }
     }
 

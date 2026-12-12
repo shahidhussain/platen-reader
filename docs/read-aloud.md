@@ -544,6 +544,24 @@ The Mac reads aloud as iOS does, from the same shared code:
   read starts again at it (the natural voice makes sentences ahead, at the
   old speed), or, if paused, when the pause ends
   (`ReadAloudController.changeSpeed`).
+- **Up to three times (12 Dec 2026, GitHub issue 85).** The speeds are
+  0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5 and 3 (they stopped at 1.5).
+  - The natural voice: the model speaks up to one and a half times itself,
+    as before; past that its sound is played faster at the same pitch
+    (`AVAudioUnitTimePitch` after the player; `KokoroSpeechEngine.parts(ofSpeed:)`).
+    The model shortens each sound to fit, and blurs when pushed much
+    further. The player's clock counts the sound as made, so the words
+    stay in step.
+  - Apple's voices: each speed is now what it says. Apple's rate (0 to 1,
+    0.5 normal) is not a multiple: timed with its voices on a Mac and in
+    the iOS Simulator, each 0.1 above normal adds 0.6 to the speed (1, the
+    most, is four times) and each 0.1 below takes off 0.1. The rate used
+    to be half the speed, so "1.5×" spoke at two and a half times and
+    "0.75×" at about 0.9 (`AppleSpeechEngine.rate(forSpeed:)`). Readers
+    who had a fast Apple voice hear it slower at the same setting until
+    they choose a higher one.
+  - Still to be judged by ear on a phone: the natural voice at 2, 2.5
+    and 3.
 - **Carrying on where the voice was.** The sentence being read is kept with
   the book's place (`readAloudPlace`, docs/per-book-data.md). Pressing the
   speaker on the page it begins on starts from it rather than from the
