@@ -64,8 +64,10 @@ private final class GenerationBox: @unchecked Sendable {
 /// at most `ahead` sentences ahead of what is playing, and played back to
 /// back through an `AVAudioPlayerNode`; each one's start and end, and each
 /// word as it is reached (from Kokoro's own durations), are reported on the
-/// main thread, so the page underlines it. Speed is given to Kokoro itself,
-/// so a faster reading keeps its pitch.
+/// main thread, so the page underlines it. Speed is given to Kokoro itself
+/// up to one and a half times, so a faster reading keeps its pitch and its
+/// clarity; beyond that the sound it makes is played faster, still at its
+/// own pitch (`parts(ofSpeed:)`).
 @MainActor
 final class KokoroSpeechEngine: SpeechEngine {
     /// Sentences made ready before they are needed (the brief: one or two).
@@ -74,12 +76,33 @@ final class KokoroSpeechEngine: SpeechEngine {
     var onStart: ((Int) -> Void)?
     var onFinish: ((Int) -> Void)?
     var onWord: ((Int, NSRange) -> Void)?
-    var speed: Double = 1
+    var speed: Double = 1 {
+        didSet { applyStretch() }
+    }
+
+    /// The fastest the model itself is asked to speak. It shortens each
+    /// sound to fit, and a sound cannot be shorter than one step of its
+    /// clock, so pushed much further the words blur into each other.
+    static let fastestModelSpeed = 1.5
+
+    /// How a speed is made: how fast the model speaks, and how much faster
+    /// than that its sound is then played (1: as made). Up to
+    /// `fastestModelSpeed` the model does it all, exactly as before the
+    /// faster speeds were added.
+    nonisolated static func parts(ofSpeed speed: Double) -> (model: Double, stretch: Double) {
+        let model = min(speed, fastestModelSpeed)
+        return (model, model > 0 ? speed / model : 1)
+    }
 
     private let pack: URL
     private let voiceName: String
     private let audio = AVAudioEngine()
     private let player = AVAudioPlayerNode()
+    /// Plays the voice faster without raising its pitch, for speeds past
+    /// what the model does well itself; out of the way at the others. The
+    /// player's clock, which times the words, counts the sound as made, so
+    /// the words stay in step whatever this does.
+    private let stretch = AVAudioUnitTimePitch()
     private let format = AVAudioFormat(standardFormatWithSampleRate: KokoroModel.sampleRate, channels: 1)!
     private let work = DispatchQueue(label: "org.platenreader.kokoro", qos: .userInitiated)
 
@@ -129,20 +152,24 @@ final class KokoroSpeechEngine: SpeechEngine {
         let voices = KokoroPack.voices(in: pack)
         voiceName = voices.contains(voice) ? voice : (voices.contains("af_bella") ? "af_bella" : (voices.first ?? voice))
         audio.attach(player)
-        audio.connect(player, to: audio.mainMixerNode, format: format)
+        audio.attach(stretch)
+        audio.connect(player, to: stretch, format: format)
+        audio.connect(stretch, to: audio.mainMixerNode, format: format)
+        applyStretch()
         Self.prepareWordClasses()
         #if DEBUG
         Self.latest = self
         // Recording videos of read aloud (PLATEN_MUTE_READ_ALOUD): silent,
         // so nothing plays aloud on the machine; the words move as before.
-        if ProcessInfo.processInfo.environment["PLATEN_MUTE_READ_ALOUD"] != nil { player.volume = 0 }
+        if ProcessInfo.processInfo.environment["PLATEN_MUTE_READ_ALOUD"] != nil { audio.mainMixerNode.outputVolume = 0 }
         // Making the App Store preview video (PLATEN_SAVE_READ_ALOUD=<file>):
         // the Simulator's screen recording has no sound, so the voice is
         // also written to a file (24 kHz mono), to be laid under the video.
-        // The tap is on the player, before its volume, so it can be muted.
+        // The tap is after the speed is applied and before the volume, so
+        // the file has what is heard, and the sound itself can be muted.
         if let path = ProcessInfo.processInfo.environment["PLATEN_SAVE_READ_ALOUD"], !path.isEmpty,
            let file = try? AVAudioFile(forWriting: URL(fileURLWithPath: path), settings: format.settings) {
-            player.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
+            stretch.installTap(onBus: 0, bufferSize: 4096, format: format) { buffer, _ in
                 try? file.write(from: buffer)
             }
         }
@@ -206,6 +233,14 @@ final class KokoroSpeechEngine: SpeechEngine {
         texts.removeAll()
     }
 
+    /// Sets how much faster than made the sound is played, for `speed`.
+    private func applyStretch() {
+        let rate = Self.parts(ofSpeed: speed).stretch
+        stretch.rate = Float(rate)
+        // At the speeds the model makes itself, the sound passes untouched.
+        stretch.bypass = abs(rate - 1) < 0.001
+    }
+
     func enqueue(_ sentences: [(id: Int, text: String)], language: String) {
         waiting += sentences
         pump()
@@ -245,7 +280,7 @@ final class KokoroSpeechEngine: SpeechEngine {
         let next = waiting.removeFirst()
         making = true
         let generation = self.generation
-        let pack = self.pack, voiceName = self.voiceName, speed = Float(self.speed)
+        let pack = self.pack, voiceName = self.voiceName, speed = Float(Self.parts(ofSpeed: self.speed).model)
         let current = self.currentGeneration
         work.async {
             // Stopped while waiting its turn: not made at all.

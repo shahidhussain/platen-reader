@@ -7,8 +7,11 @@ import Foundation
 final class ReadAloudSettings: ObservableObject {
     static let shared = ReadAloudSettings()
 
-    /// The speeds offered: slower and faster than normal.
-    static let speeds: [Double] = [0.75, 0.9, 1, 1.1, 1.25, 1.5]
+    /// The speeds offered: slower and faster than normal, up to three
+    /// times (it stopped at 1.5 until a reader who listens at about 2.5
+    /// asked for more: GitHub issue 85). Each voice makes them its own way
+    /// (`AppleSpeechEngine.rate(forSpeed:)`, `KokoroSpeechEngine.parts(ofSpeed:)`).
+    static let speeds: [Double] = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
     /// A speed as the menus show it: "1×", "1.25×".
     static func speedText(_ speed: Double) -> String {
