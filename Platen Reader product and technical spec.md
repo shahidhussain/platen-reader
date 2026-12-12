@@ -177,7 +177,7 @@ With a selection: Look Up, Translate, Copy, Copy with Citation, Share, Search Bo
 
 Bookmarks, and highlights with optional notes, are the annotation features. Highlights were added on 8 Dec 2026 on the terms this spec set for them: kept outside the book, keyed by the book's identity, and exported as Markdown so nothing is locked in. "Copy with Citation" still lets readers keep notes in their own tools.
 
-**Highlights and notes** (books that flow, on both apps; not fixed-layout books, whose pages foliate-js cannot mark, nor PDFs, which Platen does not annotate)
+**Highlights and notes** (books that flow and, since 9 Dec 2026, PDFs, on both apps; not fixed-layout books, whose pages foliate-js cannot mark. A PDF's highlights are drawn over its pages while it is open and kept outside the file like a book's: Platen never writes to a PDF)
 
 - Select some words, then choose Highlight or Add Note: on the Mac from the context menu or Edit › Highlight (⌃⌘H) and Add Note… (⌃⌘N); on iOS from the menu over the selection. A highlight takes the colour last used.
 - Four colours (yellow, green, blue, pink) or an underline. Light pages blend the colour in like a highlighter pen; dark pages lay it over more faintly. A highlight with a note has a small dot at its end.
@@ -200,7 +200,7 @@ Bookmarks, and highlights with optional notes, are the annotation features. High
 
 - The primary location indicator is a percentage through the book plus the chapter name, which stay meaningful as the layout changes.
 - When an EPUB 3 book includes a page list (the print edition's page numbers), show the printed page number ("p. 214") in the location line and in Copy with Citation. These never change with window size.
-- Optionally, in the location line, show "N pages left in chapter" in paginated mode. Platen's own page counts are never presented as stable page numbers.
+- Optionally, in the location line, show "N pages left in chapter" in paginated mode, and (9 Dec 2026; a second setting, off by default) a rough time left in the chapter, "12 min left in chapter": the text left in the chapter at an ordinary reading pace, or at read aloud's pace and speed while it reads. Books only; it is an estimate and says so by being rounded to minutes. Platen's own page counts are never presented as stable page numbers.
 
 **Getting text out**
 
@@ -456,7 +456,7 @@ These are deliberately excluded to keep Platen a viewer rather than a reading pl
 | Item | Status | Reason |
 | --- | --- | --- |
 | Library, bookshelf, collections, import | Out of scope | Folders are the library |
-| Highlights and notes | Done (8 Dec 2026) | No cross-app standard for EPUB annotations, so they could create lock-in; hence stored outside the book, keyed by book identity, with export to Markdown. Books that flow only: not PDFs or fixed-layout books. No sync yet |
+| Highlights and notes | Done (8 Dec 2026) | No cross-app standard for EPUB annotations, so they could create lock-in; hence stored outside the book, keyed by book identity, with export to Markdown. Books that flow and PDFs (9 Dec 2026): not fixed-layout books. No sync yet |
 | Sync of positions or bookmarks between devices | Positions: done (8 Dec 2026, see Decisions made). Bookmarks: later, if at all | Positions go through iCloud key-value storage keyed by book identity, with no account (docs/per-book-data.md, "Cross-device position"). Bookmarks stay on each device |
 | In-app colour-temperature (warm after sunset) | Rejected | Night Shift already does this system-wide; theme scheduling covers the rest |
 | Text selection mode | Rejected | Click-drag selects text natively |

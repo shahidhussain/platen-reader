@@ -636,6 +636,7 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
         }
         controller.markWord = { [weak self] name, start, length in self?.call("readAloudWord", name, start, length) }
         controller.showPicture = { [weak self] name, answer in self?.readAloudShowPicture(name, answer: answer) }
+        controller.onSleepTimerDone = { [weak self] in self?.state.sleepTimer = nil }
         readAloud = controller
         controller.start()
         state.readAloud = .starting
@@ -657,6 +658,7 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
     func holdReadAloudPage() { if readAloud != nil { call("readAloudHold") } }
     func resumeReadAloud() { readAloud?.resume() }
     func changeReadAloudSpeed(_ speed: Double) { readAloud?.changeSpeed(speed) }
+    func setReadAloudSleep(at time: Date?, atChapterEnd: Bool) { readAloud?.setSleep(at: time, atChapterEnd: atChapterEnd) }
 
     func stopReadAloud() {
         guard let readAloud else { return }

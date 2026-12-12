@@ -14,6 +14,33 @@ struct ReadAloudSentence: Equatable, Sendable {
     /// to it, and if its page has no words, stays there a moment before
     /// going on (`ReadAloudController.showPicture`).
     var isPicture = false
+    /// The chapter the sentence is in (anything that differs from one
+    /// chapter to the next: a book's contents entry, a PDF's outline
+    /// title), for the sleep timer's "End of Chapter"; nil where there are
+    /// no chapters to go by.
+    var chapter: String?
+}
+
+/// The sleep timer (the speaker's menu, while reading aloud): reading pauses
+/// by itself after a time, or at the end of the chapter. It pauses rather
+/// than stops, at the end of a sentence, so the place is kept and one press
+/// (the speaker, or play on the lock screen) carries on.
+enum ReadAloudSleepTimer: Hashable, Sendable {
+    case minutes(Int)
+    case endOfChapter
+
+    /// The times offered.
+    static let times: [ReadAloudSleepTimer] = [.minutes(15), .minutes(30), .minutes(45), .minutes(60)]
+
+    /// The name in the menu: "15 minutes", "1 hour", "End of Chapter".
+    var label: String {
+        switch self {
+        case .minutes(let minutes):
+            return Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+        case .endOfChapter:
+            return String(localized: "End of Chapter")
+        }
+    }
 }
 
 /// A block of the book (a paragraph, a heading) as the shell sends it.
@@ -44,6 +71,10 @@ protocol ReadAloudSource: AnyObject {
     /// The reader chose another speed while reading: heard from the
     /// sentence being read.
     func changeReadAloudSpeed(_ speed: Double)
+    /// The sleep timer: reading pauses itself at the end of the sentence
+    /// being read once `time` has come, or at the end of the chapter being
+    /// read (nil and false: no timer).
+    func setReadAloudSleep(at time: Date?, atChapterEnd: Bool)
     /// Skips a paragraph forward (1) or back (-1) (the lock screen's next
     /// and previous; a sentence in a PDF, whose paragraphs are not known).
     func skipReadAloud(by delta: Int)
@@ -287,6 +318,26 @@ final class ReadAloudController {
     /// Whether any words (not pictures) were ever given to read.
     private var anyWords = false
 
+    // The sleep timer (`ReadAloudSleepTimer`; set through `setSleep`).
+    /// Reading pauses at the end of the sentence being read once this time
+    /// has come.
+    private(set) var sleepAt: Date?
+    /// Reading pauses when the chapter being read ends.
+    private(set) var sleepAtChapterEnd = false
+    /// The sleep timer is over: it paused the reading, or its time passed
+    /// while reading was already paused (the menu's tick goes).
+    var onSleepTimerDone: (() -> Void)?
+    /// The time now (the tests set it).
+    var now: () -> Date = { Date() }
+    /// Each sentence's chapter, where it has one.
+    private var chapterOf: [Int: String] = [:]
+    /// The chapter of the sentence spoken last.
+    private var chapterHeard: String?
+    /// Paused by the sleep timer: the voice has been stopped, not paused
+    /// (it had already begun the next sentence), so nothing more is handed
+    /// to it until reading is resumed (which reads from the queue afresh).
+    private var asleep = false
+
     /// This controller's lookahead (`lookahead`, smaller in the tests).
     let lookaheadCount: Int
 
@@ -328,12 +379,16 @@ final class ReadAloudController {
             let id = nextID
             nextID += 1
             if block.isParagraph { paragraphOf[id] = paragraphCount }
+            if let chapter = sentence.chapter, !sentence.isPicture { chapterOf[id] = chapter }
             queued[id] = sentence
             order.append(id)
             items.append((id, sentence.text))
             if !sentence.isPicture { anyWords = true }
         }
         guard !items.isEmpty else { return askForMore() }
+        // Nothing is being spoken (the voice was waiting for this block):
+        // the sleep timer may be due before it.
+        if given.isEmpty, !atPicture, phase != .paused, sleepIfDue() { return }
         feed()
         if order.count <= lookaheadCount { askForMore() }
     }
@@ -342,6 +397,7 @@ final class ReadAloudController {
     /// to the first picture still to be shown (those after it wait for it),
     /// and shows that picture once nothing before it is left to speak.
     private func feed() {
+        guard !asleep else { return }
         var toSpeak: [(id: Int, text: String)] = []
         for id in order {
             guard let sentence = queued[id] else { continue }
@@ -400,6 +456,7 @@ final class ReadAloudController {
             if reachedEnd { stop() } else { phase = .starting; askForMore() }
             return
         }
+        if sleepIfDue() { return }
         feed()
         if order.count <= lookaheadCount { askForMore() }
     }
@@ -423,9 +480,16 @@ final class ReadAloudController {
 
     func resume() {
         guard phase == .paused else { return }
+        // The timer's time passed while reading was paused: the reader is
+        // here and has asked to read on, so it is over (not one sentence
+        // more and then a pause).
+        if let sleepAt, now() >= sleepAt {
+            self.sleepAt = nil
+            onSleepTimerDone?()
+        }
         // The speed was changed while paused: the sentence starts again at
         // the new one.
-        if respeakOnResume {
+        if respeakOnResume || asleep {
             respeakOnResume = false
             engine.stop()
             return readFromQueue()
@@ -461,8 +525,51 @@ final class ReadAloudController {
         }
     }
 
+    // MARK: - The sleep timer
+
+    /// Sets the sleep timer (nil and false: none).
+    func setSleep(at time: Date?, atChapterEnd: Bool) {
+        sleepAt = time
+        sleepAtChapterEnd = atChapterEnd
+    }
+
+    /// Whether the sleep timer is due before the next sentence: its time
+    /// has come, or the next words are in another chapter than those just
+    /// spoken.
+    private var sleepIsDue: Bool {
+        if let sleepAt, now() >= sleepAt { return true }
+        guard sleepAtChapterEnd, let heard = chapterHeard,
+              let next = order.first(where: { queued[$0]?.isPicture != true }),
+              let chapter = chapterOf[next] else { return false }
+        return chapter != heard
+    }
+
+    /// Pauses for the sleep timer if it is due, between sentences (called
+    /// as one ends, or before the first of a block the voice was waiting
+    /// for). The voice has usually begun the next sentence by a moment, so
+    /// it is stopped, and that sentence is read from its start when reading
+    /// is resumed.
+    @discardableResult
+    private func sleepIfDue() -> Bool {
+        guard phase == .playing || phase == .starting, sleepIsDue else { return false }
+        sleepAt = nil
+        sleepAtChapterEnd = false
+        engine.stop()
+        forgetPictures()
+        asleep = true
+        respeakOnResume = true
+        phase = .paused
+        onSleepTimerDone?()
+        return true
+    }
+
     func stop() {
         respeakOnResume = false
+        asleep = false
+        sleepAt = nil
+        sleepAtChapterEnd = false
+        chapterOf.removeAll()
+        chapterHeard = nil
         engine.stop()
         forgetPictures()
         queued.removeAll()
@@ -534,6 +641,7 @@ final class ReadAloudController {
     /// queued, after a skip. (Pictures are passed over: the reader is
     /// moving through the book themselves.)
     private func readFromQueue() {
+        asleep = false
         forgetPictures()
         for id in order where queued[id]?.isPicture == true { queued[id] = nil }
         order.removeAll { queued[$0] == nil }
@@ -569,12 +677,19 @@ final class ReadAloudController {
     private func finished(_ id: Int) {
         if let sentence = queued[id] {
             heard.append((id, sentence))
+            if let chapter = chapterOf[id] { chapterHeard = chapter }
             // Enough to go back to the start of a long paragraph.
-            if heard.count > 80 { paragraphOf[heard.removeFirst().id] = nil }
+            if heard.count > 80 {
+                let old = heard.removeFirst().id
+                paragraphOf[old] = nil
+                chapterOf[old] = nil
+            }
         }
         queued[id] = nil
         given.remove(id)
         order.removeAll { $0 == id }
+        // The sleep timer, between sentences.
+        if sleepIfDue() { return }
         if let first = order.first, queued[first]?.isPicture == true {
             // Everything before a picture has been spoken: show it.
             if !atPicture { reachPicture(first) }

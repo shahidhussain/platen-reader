@@ -166,7 +166,7 @@ struct StoragePlace: Equatable, Sendable {
 /// removed from the list (a long press), and nothing else is kept.
 @MainActor
 final class RecentList: ObservableObject {
-    enum Kind: String { case books, folders, favorites }
+    enum Kind: String { case books, folders, favorites, kept }
 
     @Published private(set) var items: [RecentItem] = []
     /// True once the reader has put the list in an order of their own (by
@@ -185,6 +185,16 @@ final class RecentList: ObservableObject {
     /// home screen's Favourites tab, "what I am reading now". Newest first
     /// unless put in an order by hand; never trimmed by age.
     static let favorites = RecentList(kind: .favorites, limit: 1000)
+    /// Books the reader chose to keep a copy of on this device without
+    /// making them favourites (a cover's menu, "Keep on This Device";
+    /// `KeptBooks`, `OfflineCopies`). Not shown as a list of its own: a kept
+    /// book is on Recent Books, and stays there (`neverDropped`).
+    static let kept = RecentList(kind: .kept, limit: 1000)
+
+    /// Entries that are not dropped for age when the list is full (Recent
+    /// Books keeps the books kept on this device: it is where they are
+    /// found when their own place is out of reach).
+    var neverDropped: ((RecentItem) -> Bool)?
 
     /// Application Support/Platen Reader/recents (or the test home).
     nonisolated static var defaultDirectory: URL {
@@ -293,9 +303,8 @@ final class RecentList: ObservableObject {
         // Full: the one opened longest ago goes: the last, or, in a list
         // ordered by hand, wherever it is (never the one just opened).
         while items.count > limit {
-            let oldest = isOrderedByHand
-                ? items.filter({ $0.id != item.id }).min(by: { $0.lastOpened < $1.lastOpened })
-                : items.last
+            let droppable = items.filter { $0.id != item.id && !(neverDropped?($0) ?? false) }
+            let oldest = isOrderedByHand ? droppable.min(by: { $0.lastOpened < $1.lastOpened }) : droppable.last
             guard let oldest else { break }
             items.removeAll { $0.id == oldest.id }
             removeCover(of: oldest)

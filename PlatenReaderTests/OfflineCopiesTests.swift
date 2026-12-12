@@ -107,4 +107,65 @@ final class OfflineCopiesTests: XCTestCase {
                                lastOpened: Date())
         XCTAssertTrue(OfflineCopies.isKeptElsewhere(cloud))
     }
+
+    // MARK: - Books kept by choice, favourites or not
+
+    private func makeWithKept() -> (favourites: RecentList, kept: RecentList, copies: OfflineCopies) {
+        let recents = root.appendingPathComponent("recents")
+        let favourites = RecentList(kind: .favorites, directory: recents, limit: 1000)
+        let kept = RecentList(kind: .kept, directory: recents, limit: 1000)
+        let copies = OfflineCopies(list: favourites, kept: kept, directory: root.appendingPathComponent("offline"),
+                                   defaults: defaults, needsCopy: { _ in true })
+        return (favourites, kept, copies)
+    }
+
+    /// A kept book is copied even with Keep Favourites off, found by its
+    /// path, and its copy goes when it is no longer kept.
+    func testAKeptBookIsCopiedWhateverTheFavouritesSetting() async throws {
+        let (_, kept, copies) = makeWithKept()
+        copies.isEnabled = false
+        let original = try book("Emma.epub", "emma")
+        let item = try XCTUnwrap(kept.opened(original))
+        copies.sync()
+        await waitFor("copied") { copies.copyURL(forBookAt: item.path) != nil }
+        let copy = try XCTUnwrap(copies.copyURL(forBookAt: item.path))
+        XCTAssertEqual(try String(contentsOf: copy, encoding: .utf8), "emma")
+
+        kept.remove(item)
+        copies.sync()
+        XCTAssertNil(copies.copyURL(forBookAt: item.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+    }
+
+    /// A book that is both kept and a favourite has one copy (the kept
+    /// one), which stays when it stops being a favourite.
+    func testAKeptFavouriteHasOneCopy() async throws {
+        let (favourites, kept, copies) = makeWithKept()
+        let original = try book("Persuasion.epub", "persuasion")
+        let keptItem = try XCTUnwrap(kept.opened(original))
+        let favourite = try XCTUnwrap(favourites.opened(original))
+        copies.sync()
+        await waitFor("copied") { copies.copyURL(for: favourite) != nil }
+        XCTAssertEqual(copies.copied, [keptItem.id], "one copy, the kept one")
+        XCTAssertEqual(copies.copyURL(for: favourite), copies.copyURL(for: keptItem))
+
+        favourites.remove(favourite)
+        copies.sync()
+        XCTAssertNotNil(copies.copyURL(forBookAt: keptItem.path), "still kept")
+    }
+
+    /// Recent Books does not drop a kept book for age.
+    func testRecentBooksHoldsOnToKeptBooks() throws {
+        let recents = root.appendingPathComponent("recents")
+        let books = RecentList(kind: .books, directory: recents, limit: 2)
+        let kept = RecentList(kind: .kept, directory: recents, limit: 1000)
+        books.neverDropped = { kept.contains(RecentItem.pathURL($0.path)) }
+        let first = try book("First.epub", "1")
+        XCTAssertNotNil(kept.opened(first))
+        XCTAssertNotNil(books.opened(first, now: Date(timeIntervalSinceReferenceDate: 1)))
+        for (i, name) in ["Second.epub", "Third.epub", "Fourth.epub"].enumerated() {
+            XCTAssertNotNil(books.opened(try book(name, name), now: Date(timeIntervalSinceReferenceDate: Double(10 + i))))
+        }
+        XCTAssertEqual(books.items.map(\.name), ["Fourth.epub", "First.epub"], "the kept book stays; the oldest other goes")
+    }
 }

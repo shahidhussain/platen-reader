@@ -121,6 +121,8 @@ struct BookShelfView: View {
     @ObservedObject private var network = NetworkStatus.shared
     @ObservedObject private var favourites = RecentList.favorites
     @ObservedObject private var offline = OfflineCopies.shared
+    /// The books kept on this device by choice (their menu item's name).
+    @ObservedObject private var kept = RecentList.kept
     /// Counts each book's hearts (marked as a favourite), to start its
     /// heartbeat.
     @State private var heartbeats: [RecentItem.ID: Int] = [:]
@@ -134,6 +136,13 @@ struct BookShelfView: View {
 
     private var removeLabel: LocalizedStringKey {
         shelf == .recent ? "Remove from Recents" : "Remove from Favourites"
+    }
+
+    /// Takes a book off this shelf. Off Recent Books, a copy kept on this
+    /// device by choice goes with it (`KeptBooks`).
+    private func remove(_ item: RecentItem) {
+        recents.remove(item)
+        if shelf == .recent { KeptBooks.removedFromRecents(item) }
     }
 
     var body: some View {
@@ -164,12 +173,18 @@ struct BookShelfView: View {
                                     Favourites.menuLabel(isFavourite: isFavourite(item))
                                 }
                             }
+                            // A copy on this device, favourite or not.
+                            if KeptBooks.isOffered(for: RecentItem.pathURL(item.path), storage: item.storageKind) {
+                                Button { KeptBooks.toggle(item, from: recents) } label: {
+                                    KeptBooks.menuLabel(isKept: kept.contains(RecentItem.pathURL(item.path)))
+                                }
+                            }
                             if let reveal = actions.reveal {
                                 Button { reveal(RecentItem.pathURL(item.path)) } label: {
                                     Label("Show in Finder", systemImage: "folder")
                                 }
                             }
-                            Button(role: .destructive) { recents.remove(item) } label: {
+                            Button(role: .destructive) { remove(item) } label: {
                                 Label(removeLabel, systemImage: shelf == .recent ? "minus.circle" : "heart.slash")
                             }
                         }
@@ -226,7 +241,7 @@ struct BookShelfView: View {
                     reach[item.id] = .reconnecting
                     Task { await checkThenOpen(item, sayIfNot: false) }
                 }
-                Button(removeLabel, role: .destructive) { recents.remove(item) }
+                Button(removeLabel, role: .destructive) { remove(item) }
                 Button("OK", role: .cancel) {}
             } message: { item in
                 if reach[item.id] == .inCloud {

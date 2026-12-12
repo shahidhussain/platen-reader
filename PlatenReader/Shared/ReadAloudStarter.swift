@@ -80,6 +80,14 @@ final class ReadAloudStarter {
     private var pageWithoutWordsWatch: AnyCancellable?
     /// Watches the speed (the speaker's menu, or Settings) while reading.
     private var speedWatch: AnyCancellable?
+    /// Watches the sleep timer chosen from the speaker's menu
+    /// (`state.sleepTimer`).
+    private var sleepWatch: AnyCancellable?
+    /// When a timed sleep timer ends (nil: none, or End of Chapter).
+    private var sleepEnds: Date?
+    /// Takes a timed timer's tick off the menu if its time comes while
+    /// reading is paused (while reading, the reading itself pauses on it).
+    private var sleepExpiry: DispatchWorkItem?
 
     init(state: ReaderState, host: ReadAloudHost) {
         self.state = state
@@ -104,6 +112,47 @@ final class ReadAloudStarter {
                 log.info("read aloud: speed \(speed, privacy: .public)")
                 self.source?.changeReadAloudSpeed(speed)
             }
+        sleepWatch = state.$sleepTimer
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] timer in self?.sleepTimerChosen(timer) }
+    }
+
+    // MARK: - The sleep timer
+
+    /// A sleep timer was chosen (or taken off, or it has done its job): a
+    /// time counts from now. The reading itself pauses on it
+    /// (`ReadAloudController`), at the end of a sentence, so it works with
+    /// the phone locked, where this app's own timers may not run.
+    private func sleepTimerChosen(_ timer: ReadAloudSleepTimer?) {
+        sleepExpiry?.cancel()
+        sleepExpiry = nil
+        switch timer {
+        case .minutes(let minutes):
+            let ends = Date().addingTimeInterval(Double(minutes) * 60)
+            sleepEnds = ends
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.sleepEnds == ends, self.state.readAloud == .paused else { return }
+                self.state.sleepTimer = nil
+            }
+            sleepExpiry = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(minutes) * 60, execute: work)
+            log.info("read aloud: sleep timer, \(minutes, privacy: .public) minutes")
+        case .endOfChapter:
+            sleepEnds = nil
+            log.info("read aloud: sleep timer, end of chapter")
+        case nil:
+            sleepEnds = nil
+            log.info("read aloud: no sleep timer")
+        }
+        applySleepTimer()
+    }
+
+    /// Tells the reading about the timer (again after reading starts afresh
+    /// from a page turned to by hand: the timer carries on).
+    private func applySleepTimer() {
+        source?.setReadAloudSleep(at: sleepEnds, atChapterEnd: state.sleepTimer == .endOfChapter)
     }
 
     /// Reading stopped at once because there is no text from here on (a
@@ -197,6 +246,7 @@ final class ReadAloudStarter {
             stop: { [weak self] in self?.source?.stopReadAloud() }))
         watchReading()
         source.startReadAloud(engine: engine)
+        if state.sleepTimer != nil { applySleepTimer() }
         let voice = engine is AppleSpeechEngine ? "Apple voice" : "natural voice"
         log.info("read aloud: started (\(source.readAloudLanguage, privacy: .public), \(voice, privacy: .public))")
     }
@@ -218,6 +268,8 @@ final class ReadAloudStarter {
                 if phase == .off {
                     self.host?.readAloudAudioEnd()
                     self.watch = nil
+                    // Reading is over: so is its sleep timer.
+                    self.state.sleepTimer = nil
                 } else {
                     self.host?.readAloudAudioUpdate(chapter: chapter, playing: phase != .paused)
                 }

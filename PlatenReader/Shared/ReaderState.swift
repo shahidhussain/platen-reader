@@ -61,6 +61,10 @@ final class ReaderState: ObservableObject {
     @Published var language: String?
     /// Read aloud: what it is doing (the speaker button follows it).
     @Published var readAloud: ReadAloudPhase = .off
+    /// The sleep timer chosen from the speaker's menu while reading aloud
+    /// (nil: none). `ReadAloudStarter` acts on it; it goes when it has
+    /// paused the reading, or when reading stops.
+    @Published var sleepTimer: ReadAloudSleepTimer?
     /// Counts the times read aloud ended without a sentence to speak (a
     /// scanned PDF, pictures only), so the reader is told why it stopped
     /// (`ReadAloudStarter`).
@@ -84,6 +88,9 @@ final class ReaderState: ObservableObject {
     @Published var chapterHref: String?
     @Published var fraction: Double = 0
     @Published var pagesLeftInChapter: Int?
+    /// How much text is left in the chapter, from the top of the page
+    /// (characters); nil for PDFs and fixed-layout books.
+    @Published var charactersLeftInChapter: Int?
     /// A newer place in this book read on another device, to offer ("Continue
     /// from iPhone at 62%?"; PositionSync). Each app asks while it is set,
     /// and the page stays where it is until the reader answers.
@@ -172,15 +179,27 @@ final class ReaderState: ObservableObject {
 
     var allHits: [SearchHit] { searchGroups.flatMap(\.hits) }
 
-    /// "Chapter 4 · 37%", optionally with pages left in the chapter.
-    func locationLine(showPagesLeft: Bool) -> String {
+    /// "Chapter 4 · 37%", optionally with the pages and the time left in
+    /// the chapter ("5 pages left in chapter · 12 min", or "12 min left in
+    /// chapter" alone). The time is to read it to oneself, or to hear it at
+    /// `aloudAt` (the read-aloud speed) while it is being read aloud.
+    func locationLine(showPagesLeft: Bool, showTimeLeft: Bool = false, aloudAt speed: Double = 1) -> String {
         var parts: [String] = []
         if !chapter.isEmpty { parts.append(chapter) }
         parts.append(locationDetail ?? fraction.formatted(.percent.precision(.fractionLength(0))))
+        var saidChapter = false
         if showPagesLeft, let left = pagesLeftInChapter, flow == .paginated {
             parts.append(left == 0
                 ? String(localized: "last page in chapter")
                 : String(localized: "\(left) pages left in chapter"))
+            saidChapter = true
+        }
+        if showTimeLeft, let characters = charactersLeftInChapter {
+            let minutes = ReadingTime.minutes(characters: characters, language: language,
+                                              aloudAt: readAloud == .off ? nil : speed)
+            let time = ReadingTime.text(minutes: minutes)
+            // After the pages left, "in chapter" has been said already.
+            parts.append(saidChapter ? time : String(localized: "\(time) left in chapter"))
         }
         return parts.joined(separator: " · ")
     }

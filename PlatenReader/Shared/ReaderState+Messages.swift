@@ -58,6 +58,7 @@ extension ReaderState {
             chapter = place.chapter
             chapterHref = place.chapterHref
             pagesLeftInChapter = place.pagesLeft
+            charactersLeftInChapter = place.charactersLeft
             columnsOnScreen = place.columns
 
         case .ready, .firstRender, .addBookmark, .removeBookmark, .addHighlight, .showHighlight, .click, .image, .lonePicture, .externalLink,

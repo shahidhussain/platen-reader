@@ -21,11 +21,6 @@ final class ReaderViewController: ReaderBaseViewController, BookSessionHost, UIG
     /// Whether text was selected just before the latest tap (reported by
     /// reader.js). A tap then only dismisses the selection.
     var hasSelection: Bool { state.selection != nil }
-    /// The highlight whose menu is showing, where it is, and the menu's
-    /// interaction (ReaderViewController+Highlights.swift).
-    var shownHighlight: BookRecord.Highlight?
-    var shownHighlightRect: CGRect?
-    var highlightMenuInteraction: UIEditMenuInteraction?
     /// Draws page turns and swipes (ReaderViewController+PageTurn).
     lazy var pageTurner = makePageTurnAnimator()
     var swipeRecogniser: UIPanGestureRecognizer?

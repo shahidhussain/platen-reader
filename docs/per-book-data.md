@@ -45,6 +45,7 @@ Platen stores one JSON file per book:
 
 - In a bookmark, `chapter`, `page` and `fraction` are optional; `fraction` only orders the bookmarks list.
 - `highlights` (added 8 Dec 2026, schema still 1) is absent when a book has none, and in files from before then. Each has an `id` made when it is added, the `cfi` of its range, its `style` (`yellow`, `green`, `blue`, `pink` or `underline`), the `text` as it read when marked, and optionally the reader's `note`, `chapter`, `page` and `fraction` (which only orders the list). Books that flow only: PDFs and fixed-layout books have none. They are exported as Markdown from the Highlights tab.
+- A PDF's highlights (9 Dec 2026) are kept in the same list. Their `cfi` is not a CFI but the page and the characters on it, `page:12|12:340+25,13:0+18` (the first page, then a run of characters for each page the highlight touches: page index, start, length), so the leading `page:12` reads as a bookmark's place does. They are drawn over the pages in memory (`Shared/PDFHighlights.swift`); the PDF file is never changed.
 - `lastKnownPath` is informational only and is never used to find the book.
 - **PDFs** use the same file. The key uses `pdf:<document ID>` (the first part of the PDF trailer's `/ID`) in place of the OPF identifier. `lastPage` is the page shown when last read (counting from 0), `lastZoom` the zoom if the reader zoomed (absent when the page was fitted to the window), and each bookmark's `cfi` is `page:<index>`. `lastCFI` is not used.
 - Older files may have `readingMode` (`paginated` or `scrolled`). It is ignored: scroll or pages is one setting for every book.
@@ -99,7 +100,7 @@ Each entry has an `id`, a `bookmark` (the system's reference to the file or fold
 
 At the reader's request (28 Nov 2026), the Mac has the same home screen (its Home window; docs/mac-folder-view-plan.md) and keeps the same lists, in the same files and the same form: Recent Books (a book joins it as it opens, from Finder, Home or File › Open), the folders the reader chose, and Favourites, with the cover copies. Favourites kept elsewhere are copied to the Mac too ("Offline copies" below; Settings › Advanced › Keep Favourites on This Mac). The Mac's own File › Open Recent menu is the system's, as before. On the Mac the bookmarks are made security-scoped, so the lists keep working when the Mac App Store build is sandboxed. Automated runs (`scripts/run-debug.sh`, the corpus checks) keep all of this in a throwaway place (`PLATEN_TEST_HOME`).
 
-## Offline copies of favourites (iOS and Mac)
+## Offline copies of favourites and kept books (iOS and Mac)
 
 At the reader's request (25 Nov 2026), a favourite kept somewhere other than this device (iCloud Drive or another cloud, a network share, a drive) is copied to the device, so it can be read offline or away from the share:
 
@@ -108,6 +109,8 @@ At the reader's request (25 Nov 2026), a favourite kept somewhere other than thi
 ```
 
 The copy is made when the book is marked as a favourite (or the next time its place answers), and made again when the original changes. Books already on the device are not copied. Removing a book from Favourites deletes its copy at once, so the only books copied are the current favourites; marking it again copies it afresh from its place. Settings › Offline › Keep Favourites on This Device (on by default) turns this off and deletes every copy. A favourite opens from its own place whenever that answers, and from the copy only when it does not; reading positions and bookmarks follow the book's contents, so both open at the same place. Opening a copy does not add it to Recent Books. The copies are excluded from iCloud backup, as they can be made again.
+
+**One book, without making it a favourite (9 Dec 2026).** A recent book kept somewhere other than this device has Keep on This Device (the Mac: Keep on This Mac) in its cover's menu, in Recent Books and in a folder. It is copied in the same way to the same place (`offline/<recent id>/<file name>`), and the list of kept books is one more list beside Favourites (`kept.json`: bookmarks, names). Remove Copy from This Device deletes the copy; so does removing the book from Recent Books, and a kept book is never dropped from Recent Books for being old. The setting above covers these too: off deletes every copy. (`Shared/KeptBooks.swift`, `OfflineCopies`.)
 
 ## Diagnostics (iOS)
 

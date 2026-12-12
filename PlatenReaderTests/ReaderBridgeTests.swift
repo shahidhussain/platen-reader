@@ -149,6 +149,39 @@ final class ReaderStateTests: XCTestCase {
         XCTAssertEqual(state.locationLine(showPagesLeft: false), "Chapter 4 · 37%")
         XCTAssertTrue(state.locationLine(showPagesLeft: true).hasSuffix("last page in chapter"))
     }
+
+    /// The time left in the chapter: to read it to oneself, or to hear it
+    /// at the speed chosen while it is read aloud; after the pages left it
+    /// is the time alone.
+    func testTimeLeftInChapter() {
+        let state = ReaderState()
+        state.language = "en"
+        // 14,400 characters: ten minutes at 1,440 a minute.
+        state.apply(.relocate(.init(fraction: 0.37, chapter: "Chapter 4", pagesLeft: 5, charactersLeft: 14_400)))
+        let ten = ReadingTime.text(minutes: 10)
+        XCTAssertEqual(state.locationLine(showPagesLeft: false, showTimeLeft: true), "Chapter 4 · 37% · \(ten) left in chapter")
+        XCTAssertTrue(state.locationLine(showPagesLeft: true, showTimeLeft: true).hasSuffix("pages left in chapter · \(ten)"))
+        XCTAssertEqual(state.locationLine(showPagesLeft: false), "Chapter 4 · 37%")
+
+        // Read aloud at 1.5×: 14,400 / (990 × 1.5), about ten minutes.
+        state.readAloud = .playing
+        XCTAssertEqual(ReadingTime.minutes(characters: 14_400, language: "en", aloudAt: 1), 15)
+        XCTAssertTrue(state.locationLine(showPagesLeft: false, showTimeLeft: true, aloudAt: 1)
+            .hasSuffix("\(ReadingTime.text(minutes: 15)) left in chapter"))
+
+        // Never "0 min"; nothing where the text's length is not known.
+        XCTAssertEqual(ReadingTime.minutes(characters: 3, language: "en"), 1)
+        XCTAssertEqual(ReadingTime.minutes(characters: 4_000, language: "ja"), 10)
+        state.apply(.relocate(.init(fraction: 0.37, chapter: "Chapter 4", pagesLeft: nil)))
+        XCTAssertEqual(state.locationLine(showPagesLeft: false, showTimeLeft: true), "Chapter 4 · 37%")
+    }
+
+    func testRelocateCarriesTheTextLeft() {
+        guard case .relocate(let place)? = ReaderMessage(["type": "relocate", "body": ["fraction": 0.5, "chapter": "One", "charsLeft": 1200] as [String: Any]] as [String: Any]) else {
+            return XCTFail("not a relocation")
+        }
+        XCTAssertEqual(place.charactersLeft, 1200)
+    }
 }
 
 final class BridgeTypesTests: XCTestCase {

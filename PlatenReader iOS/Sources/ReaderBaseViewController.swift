@@ -24,6 +24,11 @@ class ReaderBaseViewController: UIViewController {
     private(set) var spinner: UIActivityIndicatorView!
     private(set) var failureHost: UIViewController?
     var cancellables: Set<AnyCancellable> = []
+    /// The highlight whose menu is showing, where it is, and the menu's
+    /// interaction (ReaderBaseViewController+Highlights.swift).
+    var shownHighlight: BookRecord.Highlight?
+    var shownHighlightRect: CGRect?
+    var highlightMenuInteraction: UIEditMenuInteraction?
 
     /// True while we hold access to a file outside our sandbox (a book in
     /// Files, iCloud Drive or a file provider). Released when the reader

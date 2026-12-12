@@ -18,31 +18,6 @@ extension ReaderViewController {
         copyCitation(of: selection)
     }
 
-    /// Copy with Citation for any passage (a highlight's, say).
-    func copyCitation(of selection: ReaderState.Selection) {
-        let citation = Citation(selection: selection, author: state.author, title: state.title)
-        let plain = citation.plainText
-
-        // Rich text: the same, with the book's title in italics.
-        let rich = NSMutableAttributedString(string: citation.quote)
-        if !citation.parts.isEmpty {
-            let base = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-            let italic = NSFontManager.shared.convert(base, toHaveTrait: .italicFontMask)
-            rich.append(NSAttributedString(string: "\n— "))
-            for (i, part) in citation.parts.enumerated() {
-                if i > 0 { rich.append(NSAttributedString(string: ", ")) }
-                rich.append(NSAttributedString(string: part, attributes: [.font: i == citation.titleIndex ? italic : base]))
-            }
-        }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        let rtf = try? rich.data(from: NSRange(location: 0, length: rich.length),
-                                 documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-        pasteboard.declareTypes([.string] + (rtf == nil ? [] : [.rtf]), owner: nil)
-        pasteboard.setString(plain, forType: .string)
-        if let rtf { pasteboard.setData(rtf, forType: .rtf) }
-    }
-
     /// Adds Platen's items to WebKit's context menu (which already has Look
     /// Up, Translate, Copy and Share) and removes browser-only items.
     func customiseContextMenu(_ menu: NSMenu) {

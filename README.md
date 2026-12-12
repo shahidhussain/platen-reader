@@ -31,11 +31,11 @@ To run the core tests: `swift test --package-path PlatenCore`. To check the robu
 - **Contents panel (⌘T)** with Contents, Bookmarks, Highlights and Search tabs. The current chapter is highlighted. Books with no table of contents get one built from their headings.
 - **Bookmarks:** ⌘D, a click in a page's top-right corner, or the context menu. A red ribbon marks the page and a faint outline appears on hover. Each page of a two-page spread has its own corner, and fixed-layout pages work too. Bookmarks are listed with chapter, printed page and first line.
 - **Find in book (⌘F, ⌘G, ⇧⌘G, ⌘E):** results are grouped by chapter with the match in context, and matches are highlighted on the page until the panel closes.
-- **Highlights and notes:** select words, then Highlight (⌃⌘H) or Add Note… (⌃⌘N), from the context menu or the Edit menu (on iOS, the menu over the selection). Four colours or an underline; a click on a highlight changes it, edits its note or removes it. The Highlights tab lists them all, and Export… saves them as Markdown. Books that flow only (not PDFs or fixed-layout books).
+- **Highlights and notes:** select words, then Highlight (⌃⌘H) or Add Note… (⌃⌘N), from the context menu or the Edit menu (on iOS, the menu over the selection). Four colours or an underline; a click on a highlight changes it, edits its note or removes it. The Highlights tab lists them all, and Export… saves them as Markdown. Books that flow and PDFs (not fixed-layout books). A PDF's highlights are kept beside its bookmarks, never written into the file.
 - **Back button:** "Back to p. 87" or "Back to Chapter 3" after any jump (contents, link, bookmark, search, slider), kept until the reader turns a page. Also ⌘[.
 - **Copy with Citation (⇧⌘C):** the quote, then author, *title*, chapter and printed page, as plain and rich text. Share Selection…; context-menu items (Copy with Citation, Search Book for "…", Bookmark This Page, Show Contents), with browser-only items removed.
 - **Click-zone explainer** on the first five opens, flashed on the first three mode switches, and from Help > Show Reading Controls.
-- The slider shows the chapter name while dragging. "N pages left in chapter" is optional, in Settings > General.
+- The slider shows the chapter name while dragging. "N pages left in chapter" and a rough time left in the chapter ("12 min left in chapter"; books, not PDFs) are optional, in Settings > General.
 - Page turns animate in 180 ms. KEPUB column wrappers are neutralised.
 - **Plain text (.txt)** is shown as a book: hard-wrapped lines are joined into paragraphs (poetry and lists keep their line breaks), "Chapter 1"-style headings become Contents, and Gutenberg headers give the title and author. It is set in Iowan Old Style unless you choose a font.
 - **Trackpad swipes** are read natively (finger phases, momentum ignored): the page follows the fingers, a flick or a drag past halfway turns one page, and anything less springs back. A mouse wheel turns one page per notch.
@@ -68,7 +68,6 @@ Measured here with a Release build and a 2 MB novel (`scripts/measure-performanc
 - **Testing:** page-turn smoothness in Instruments (no dropped frames during swipes); opening from an SMB share; UI tests for iOS.
 - **Releasing:** Sparkle is set up (docs/updates.md); the first full release will be the first to update from, once its `appcast.xml` is uploaded to the website. Then a Homebrew cask (after the first notarised release).
 - **After launch:** a second source for read aloud's voice download (Cloudflare R2, Backblaze B2 or similar), tried when GitHub fails, checked against the same SHA-256 (docs/read-aloud.md, "Hosting the voice").
-- **Requested, logged for later (23 Nov 2026):** a speech-speed control where reading aloud is controlled (the speed is only in Settings › Read Aloud now); pinning a book for offline reading without making it a favourite (favourites kept elsewhere are copied to the device since 25 Nov 2026; see docs/per-book-data.md).
 - **Manual steps:** after each release, uploading `appcast.xml` to the website (docs/updates.md, "Each release").
 
 ## In progress: iOS, iPadOS and the App Store (M3)

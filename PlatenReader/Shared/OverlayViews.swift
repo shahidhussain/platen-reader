@@ -167,7 +167,9 @@ struct OverlayBar: View {
             let percent = f.formatted(.percent.precision(.fractionLength(0)))
             return [state.chapter(atFraction: f), percent].compactMap { $0 }.joined(separator: " · ")
         }
-        return state.locationLine(showPagesLeft: settings.showPagesLeftInChapter)
+        return state.locationLine(showPagesLeft: settings.showPagesLeftInChapter,
+                                  showTimeLeft: settings.showTimeLeftInChapter,
+                                  aloudAt: ReadAloudSettings.shared.speed)
     }
 
     var body: some View {
@@ -216,7 +218,8 @@ struct OverlayBar: View {
                 bookmarkButton.scaleEffect(x: 1.15, y: 1).frame(maxWidth: .infinity, minHeight: 44)
                 // Read aloud in the middle of the row, where there is one.
                 if let readAloud = actions.readAloud {
-                    ReadAloudButton(phase: state.readAloud, actions: readAloud)
+                    ReadAloudButton(phase: state.readAloud, actions: readAloud, sleepTimer: $state.sleepTimer,
+                                    hasChapters: !state.isPDF || !state.toc.isEmpty)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 layoutButton.frame(maxWidth: .infinity, minHeight: 44)
@@ -256,7 +259,8 @@ struct OverlayBar: View {
                 layoutButton
                 typographyButton
                 if let readAloud = actions.readAloud {
-                    ReadAloudButton(phase: state.readAloud, actions: readAloud)
+                    ReadAloudButton(phase: state.readAloud, actions: readAloud, sleepTimer: $state.sleepTimer,
+                                    hasChapters: !state.isPDF || !state.toc.isEmpty)
                 }
             }
             // The symbols a step larger than the system's default, of one

@@ -209,6 +209,10 @@ final class ReaderSettings: ObservableObject {
     @Published var invertPDF: Bool { didSet { save("invertPDF", invertPDF) } }
     /// Optional "N pages left in chapter" in the location line (paginated).
     @Published var showPagesLeftInChapter: Bool { didSet { save("showPagesLeftInChapter", showPagesLeftInChapter) } }
+    /// Optional "12 min left in chapter" in the location line: a rough time
+    /// to read the rest of the chapter (`ReadingTime`), or to hear it while
+    /// it is read aloud. Books that flow; not PDFs.
+    @Published var showTimeLeftInChapter: Bool { didSet { save("showTimeLeftInChapter", showTimeLeftInChapter) } }
 
     private init() {
         func string(_ key: String) -> String? { AppDefaults.store.string(forKey: key) }
@@ -234,6 +238,7 @@ final class ReaderSettings: ObservableObject {
         ambientLight = bool("ambientLight", true)
         invertPDF = bool("invertPDF", false)
         showPagesLeftInChapter = bool("showPagesLeftInChapter", false)
+        showTimeLeftInChapter = bool("showTimeLeftInChapter", false)
     }
 
     /// Set while the text size follows the default (see

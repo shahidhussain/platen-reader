@@ -552,6 +552,22 @@ The Mac reads aloud as iOS does, from the same shared code:
   `scripts/run-debug.sh` on `novel.epub` and `running-heads.pdf` with a kept
   place on the page, off it, and none.
 
+## The sleep timer (9 Dec 2026)
+
+The speaker's menu (long press; the Mac: a right-click) has Sleep Timer
+while reading: Off, 15, 30, 45 minutes, 1 hour, or End of Chapter (books and
+PDFs with contents). When it is due, reading pauses at the end of the
+sentence being said, never mid-sentence, and the speaker shows paused:
+pressing it carries on from the next sentence, with the timer off. A chapter
+is the contents entry the sentence is under (`ReadAloudSentence.chapter`),
+so End of Chapter stops before the first sentence of the next one. The timer
+is for this reading only: stopping, or closing the book, clears it. Nothing
+is stored. (`ReadAloudSleepTimer`, `ReadAloudController.setSleep`,
+`ReadAloudStarter.applySleepTimer`.)
+
+To be heard on a device: that the pause falls cleanly between sentences
+with both voices.
+
 ## Still to do
 
 - Reading at the lock screen on a device (the Simulator cannot lock).

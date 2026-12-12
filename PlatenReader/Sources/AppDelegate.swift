@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Favourites kept elsewhere are copied to this Mac (and copies of
         // books no longer favourites deleted), as on iOS; looked at again
         // each time the app comes to the front.
+        KeptBooks.start()
         OfflineCopies.shared.start()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil,
                                                queue: .main) { _ in

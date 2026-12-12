@@ -29,6 +29,7 @@ struct FolderGridView: View {
     @State private var infoFor: FolderEntry?
     /// Favourites, for the heart on their covers and the long-press menu.
     @ObservedObject private var favourites = RecentList.favorites
+    @ObservedObject private var kept = RecentList.kept
     /// Counts each book's hearts (marked as a favourite), to start its
     /// heartbeat.
     @State private var heartbeats: [URL: Int] = [:]
@@ -128,6 +129,13 @@ struct FolderGridView: View {
                                 if Favourites.toggle(entry.url) { heartbeats[entry.url, default: 0] += 1 }
                             } label: {
                                 Favourites.menuLabel(isFavourite: favourites.contains(entry.url))
+                            }
+                            // A copy on this device, favourite or not (a
+                            // book on a share, a drive or in a cloud).
+                            if KeptBooks.isOffered(for: entry.url) {
+                                Button { KeptBooks.toggle(entry.url) } label: {
+                                    KeptBooks.menuLabel(isKept: kept.contains(entry.url))
+                                }
                             }
                             Button { infoFor = entry } label: { Label("Get Info", systemImage: "info.circle") }
                             if let reveal {

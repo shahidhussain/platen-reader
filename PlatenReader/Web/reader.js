@@ -201,6 +201,22 @@ async function reportLonePicture() {
     }
 }
 
+// How much text is left in the chapter from the top of the page showing
+// (characters, runs of white space counted once), for "12 min left in
+// chapter". Swift turns it into a time. Null where it cannot be told (a
+// fixed-layout book, a chapter not loaded yet).
+function charactersLeft(range) {
+    if (reader.isFixedLayout || !range) return null
+    try {
+        const doc = range.startContainer.ownerDocument
+        if (!doc?.body) return null
+        const rest = doc.createRange()
+        rest.selectNodeContents(doc.body)
+        rest.setStart(range.startContainer, range.startOffset)
+        return rest.toString().replace(/\s+/g, ' ').length
+    } catch { return null }
+}
+
 let lastReason = null
 const onRelocate = ({ detail }) => {
     const { cfi, fraction, tocItem, pageItem, location, section } = detail
@@ -227,6 +243,7 @@ const onRelocate = ({ detail }) => {
     })
     post('relocate', {
         pagesLeft,
+        charsLeft: charactersLeft(detail.range),
         // Pages side by side (Two Pages falls back to one in a narrow window).
         columns: r.feet?.length ?? 1,
         chapterHref: tocItem?.href ?? null,

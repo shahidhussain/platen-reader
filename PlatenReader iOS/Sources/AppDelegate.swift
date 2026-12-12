@@ -32,6 +32,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Favourites.installHaptics()
         // Favourites kept elsewhere are copied to the device (and copies
         // of books no longer favourites deleted), from now on.
+        KeptBooks.start()
         OfflineCopies.shared.start()
         NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil,
                                                queue: .main) { _ in
