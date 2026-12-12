@@ -1,6 +1,5 @@
 import AVFoundation
 import XCTest
-@testable import PlatenReader
 
 /// Read aloud's speeds, up to three times normal (GitHub issue 85): each
 /// voice reaches them its own way.

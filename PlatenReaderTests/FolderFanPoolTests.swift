@@ -1,7 +1,6 @@
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
-@testable import PlatenReader
 
 /// A folder's fan can always be drawn from covers its grid has shown, even
 /// when the system has emptied the caches (12 Dec 2026): the folder glyph is
