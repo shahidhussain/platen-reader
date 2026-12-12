@@ -275,8 +275,8 @@ App Store Connect step.
 
 Why GitHub: free for release downloads of a public project (files up to
 2 GB; 20,000 downloads of 82 MB is about 1.6 TB, ordinary for open-source
-projects), versioned with the code, and the same for the direct-download
-Mac app. Its risks: GitHub may slow "excessive" use under its terms (no
+projects), versioned with the code, and the same for the Mac and iOS
+apps. Its risks: GitHub may slow "excessive" use under its terms (no
 published limit); some networks block it; it is one company.
 
 **Built (23 Nov 2026, 0.8.45).** The pack is the release `voice-1`

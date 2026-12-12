@@ -455,9 +455,9 @@ final class RecentList: ObservableObject {
     }
 
     /// The link to a book or folder that the list keeps. On the Mac it is
-    /// made with a security scope, which is what lets a sandboxed app (the
-    /// Mac App Store build, later) read the place again at the next launch;
-    /// the download build does not need it, but its lists then carry over.
+    /// made with a security scope, which is what lets the sandboxed app read
+    /// the place again at the next launch (the old download build, which was
+    /// not sandboxed, made them so too, so its lists carry over).
     /// If the system will not make one, a plain link.
     nonisolated static func bookmark(for url: URL) -> Data? {
         #if os(macOS)

@@ -81,7 +81,7 @@ What happens when a book opens:
 
 Settings › Sync with iCloud (on by default; in the Mac's Settings › Advanced) turns it off: one switch for the place and for bookmarks, highlights and notes (`syncPositionWithICloud`, its first name). Settings › Advanced › Clear removes the shared places along with the local files. Automated runs (`PLATEN_TEST_HOME`) keep the shared places in memory, never in iCloud.
 
-The iOS app, the Mac App Store build and the direct-download build share one store (`com.apple.developer.ubiquity-kvstore-identifier`: the team ID and the bundle ID they all use). Everyday Debug builds of the Mac app are signed ad hoc, which cannot carry iCloud, so they do not sync; the direct-download build syncs only when it is signed with a Developer ID profile allowing iCloud (docs/updates.md, "iCloud").
+The iOS app and the Mac app (the Mac App Store build) share one store (`com.apple.developer.ubiquity-kvstore-identifier`: the team ID and the bundle ID they both use). Everyday Debug builds of the Mac app are signed ad hoc, which cannot carry iCloud, so they do not sync.
 
 ## Cross-device bookmarks, highlights and notes (iCloud)
 

@@ -1,6 +1,7 @@
 # Builds and tests Platen Reader on every push and pull request.
 #
-# Signed, notarised builds for version tags are made by release.yml.
+# Both apps reach people through the App Store, archived in Xcode
+# (docs/mac-app-store.md); nothing here signs or publishes a build.
 name: CI
 
 on:
@@ -42,20 +43,22 @@ jobs:
             -configuration Debug -destination "generic/platform=iOS Simulator" \
             -derivedDataPath build/DerivedData CODE_SIGNING_ALLOWED=NO build
 
-      # The Mac App Store build (Config/MacAppStore.xcconfig): it must still
-      # build, be sandboxed and carry no Sparkle, which App Review rejects.
-      # Signed ad hoc (the target's own signing), which is enough to check
-      # its entitlements; its own folder, so the Debug app the corpus checks
-      # use is not replaced.
+      # The Mac App Store build: the Mac target's Release configuration,
+      # which Product › Archive makes. It must still build, and be
+      # sandboxed. CI has no team, and its iCloud entitlement cannot be
+      # signed without one (newer Xcodes refuse even ad hoc), so it is built
+      # unsigned and the entitlements Release signs with are checked
+      # instead. scripts/archive-mac-app-store.sh checks a real archive. Its
+      # own folder, so the Debug app the corpus checks use is not replaced.
       - name: Build the Mac App Store app
         run: |
           xcodebuild -project PlatenReader.xcodeproj -scheme PlatenReader \
-            -configuration Debug -derivedDataPath build/DerivedData-MacAppStore \
-            -xcconfig Config/MacAppStore.xcconfig build
-          app="build/DerivedData-MacAppStore/Build/Products/Debug/Platen Reader.app"
-          codesign -d --entitlements - "$app" | grep -q com.apple.security.app-sandbox
-          test ! -e "$app/Contents/Frameworks/Sparkle.framework"
-          ! otool -L "$app/Contents/MacOS/Platen Reader" "$app/Contents/MacOS/Platen Reader.debug.dylib" | grep -i sparkle
+            -configuration Release -derivedDataPath build/DerivedData-MacAppStore \
+            CODE_SIGNING_ALLOWED=NO build
+          entitlements=$(xcodebuild -project PlatenReader.xcodeproj -target PlatenReader \
+            -configuration Release -showBuildSettings | sed -n 's/^ *CODE_SIGN_ENTITLEMENTS = //p')
+          test "$entitlements" = PlatenReader/PlatenReader.entitlements
+          /usr/libexec/PlistBuddy -c "Print :com.apple.security.app-sandbox" "$entitlements" | grep -qx true
 
       - name: Generate the robustness corpus
         run: python3 scripts/make-fixtures.py

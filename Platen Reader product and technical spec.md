@@ -26,9 +26,9 @@ These are settled and should not be revisited without a reason.
 | Name | Platen Reader | A platen presses the page against the type. The name is free on App Store Connect; the unrelated iOS app "Platen: Paper & Ink" is not a concern. |
 | Licence | Mozilla Public License 2.0 | Changes to Platen's own files stay open; compatible with the App Store, unlike the GPL. |
 | Platforms | macOS first, then iOS and iPadOS | Shared core from day one so iOS is an addition, not a port. |
-| Distribution | Launch (1.0): the Mac app as a direct download (notarised DMG on GitHub releases, plus a Homebrew cask) and the iOS and iPadOS app on the App Store. The Mac App Store build comes later | Avoids sandbox constraints on file associations and network access in the Mac release. Decided 12 Nov 2026. |
-| Updates (direct download) | Sparkle, in the direct-download Mac build only. It checks for updates automatically by default (the user can turn this off), using an appcast on a permanent address on the project's website (shahidhussain.com/projects/platen-reader/appcast.xml, uploaded by hand after each release; docs/updates.md). App Store builds update through the store and contain no Sparkle code | Keeps direct-download users current without a Homebrew dependency. The check is the only network request Platen makes, and it sends no system profile. Decided 12 Nov 2026. |
-| App Store identity | One bundle ID shared by Mac and iOS (universal purchase) | One listing, one purchase (free), one set of reviews. The direct-download Mac build keeps the same bundle ID. |
+| Distribution | The App Store only, for both apps: the iOS and iPadOS app, and the Mac app on the same listing. Launch (1.0) shipped the Mac app as a notarised DMG on GitHub releases; the Mac App Store build joined it on 2 Dec 2026, and the DMG was dropped on 12 Dec 2026 | The DMG first avoided the sandbox's limits on file associations and network access (decided 12 Nov 2026). Once the sandboxed build worked, one way to get and update the app was simpler to keep up than two. Decided 12 Dec 2026. |
+| Updates | Through the App Store. Sparkle, which updated the DMG, was removed with it; the appcast on the project's website ends with an informational update telling DMG copies the app has moved (docs/updates.md) | No update check of Platen's own, so no network request for it. Decided 12 Dec 2026 (Sparkle had been decided 12 Nov 2026). |
+| App Store identity | One bundle ID shared by Mac and iOS (universal purchase) | One listing, one purchase (free), one set of reviews. The old DMG had the same bundle ID, so its data moves into the store app. |
 | Age rating | 4+ (the lowest rating) | Platen ships no content and has no web browsing; it only shows files the user already has, and book remote loads are blocked. |
 | App Store privacy label | Data Not Collected | No telemetry, no network, no accounts. (App Store builds have no update check.) |
 | Minimum OS | macOS 14 Sonoma, iOS 17 | Keeps SwiftUI and WebKit APIs modern and the code simple. |
@@ -306,8 +306,8 @@ The iOS app is the Mac reader on a touch screen: the same core, the same web she
 
 **Mac App Store build** (after launch; not part of 1.0)
 
-- Same bundle ID as iOS and the direct-download build. It is sandboxed, so check before release: whether `NSWorkspace.setDefaultApplication` works from the sandbox (if not, the File Types tab shows the current default and explains how to change it in Finder's Get Info); that per-book data moves into the container, with a container migration so existing direct-download users keep their positions; and that SMB and iCloud opens, Open Recent and window restoration work under the sandbox.
-- Built 2 Dec 2026, alongside the DMG (docs/mac-app-store.md): `setDefaultApplication` does not work from the sandbox, so the File Types tab explains Finder's Get Info; `container-migration.plist` moves Application Support/Platen Reader and the settings in; SMB, iCloud, Open Recent and window restoration are still to check on a real upgrade.
+- Same bundle ID as iOS and the old direct-download build. It is sandboxed, so check before release: whether `NSWorkspace.setDefaultApplication` works from the sandbox (if not, the File Types tab shows the current default and explains how to change it in Finder's Get Info); that per-book data moves into the container, with a container migration so existing direct-download users keep their positions; and that SMB and iCloud opens, Open Recent and window restoration work under the sandbox.
+- Built 2 Dec 2026, alongside the DMG, and the only Mac build since 12 Dec 2026 (docs/mac-app-store.md): `setDefaultApplication` does not work from the sandbox, so the File Types tab explains Finder's Get Info; `container-migration.plist` moves Application Support/Platen Reader and the settings in; SMB, iCloud, Open Recent and window restoration are still to check on a real upgrade.
 
 **Testing and performance**
 
@@ -397,7 +397,7 @@ Book bytes flow down from the core into the web view through a custom URL scheme
 
 - Code is commented liberally, explaining what each part does and why, so a non-specialist can follow it.
 - Unit tests for every parser and fixup against the corpus; UI tests for open, page turn, mode switch and bookmark flows; timing tests for the performance targets.
-- CI on GitHub Actions builds, tests and produces a signed, notarised build for tagged releases.
+- CI on GitHub Actions builds and tests every change; both apps are archived in Xcode and uploaded to App Store Connect.
 - A `CLAUDE.md` at the repository root summarises this spec, the build and test commands, and the rule that the robustness corpus must stay green.
 
 ## Performance, accessibility, privacy and localisation
@@ -427,7 +427,7 @@ Warm the WebKit content process at launch so the first open does not pay for it.
 **Privacy**
 
 - No analytics, telemetry or crash reporting that phones home. Crash logs stay with the system's own reporter.
-- No network access at all, with two exceptions (and iCloud key-value storage for the reading position, bookmarks, highlights and notes shared between the reader's devices, which the system's iCloud service syncs, so the app itself opens no connection; agreed 8 Dec 2026): the direct-download Mac build checks for updates through Sparkle (see Decisions made), and read aloud's natural voice is downloaded once, only when the reader asks for it: a dialog says in plain words what will be downloaded and how big it is, the reader agrees, and a progress sheet (with Cancel) shows the download. Nothing about the reader is sent. Agreed 22 Nov 2026. Remote resources in books are blocked.
+- No network access at all, with one exception (and iCloud key-value storage for the reading position, bookmarks, highlights and notes shared between the reader's devices, which the system's iCloud service syncs, so the app itself opens no connection; agreed 8 Dec 2026): read aloud's natural voice is downloaded once, only when the reader asks for it: a dialog says in plain words what will be downloaded and how big it is, the reader agrees, and a progress sheet (with Cancel) shows the download. Nothing about the reader is sent. Agreed 22 Nov 2026. Remote resources in books are blocked.
 - No location, contacts or other permission prompts.
 
 **Localisation**
@@ -438,7 +438,7 @@ English at launch. All user-facing strings in String Catalogs from day one, with
 
 Five milestones, each with a clear exit test; the first is a short technical spike to retire the biggest risks before any UI polish.
 
-**Launch (1.0)** is M1, M3 and M4 together: the Mac app (EPUB and PDF) as a notarised DMG with Sparkle updates, and the iOS and iPadOS app (EPUB and PDF) on the App Store. M2 and the Mac App Store build follow after launch.
+**Launch (1.0)** is M1, M3 and M4 together: the Mac app (EPUB and PDF) as a notarised DMG with Sparkle updates, and the iOS and iPadOS app (EPUB and PDF) on the App Store. M2 and the Mac App Store build follow after launch. (Since 12 Dec 2026 the Mac app is on the Mac App Store only; see Decisions made, Distribution.)
 
 1. **M0: Spike (risk retirement).** A bare document-based Mac app that opens an EPUB from disk and from an SMB share, renders it through foliate-js in WKWebView via a custom scheme handler, and turns pages.
    - Exit: warm open under 400 ms for a typical novel; malformed XHTML falls back to HTML parsing; two-finger swipe tracks the finger in a prototype; obfuscated fonts render.
