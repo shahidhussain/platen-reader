@@ -1,14 +1,12 @@
 import Foundation
 
 // Reading position across the reader's devices (iOS ↔ Mac), through iCloud
-// key-value storage: a small store Apple keeps in step between every device
-// signed in to the same iCloud account. There is no login and no server of
-// ours: the system's own iCloud service does the syncing, and with no
-// account (or the setting off) nothing here does anything, and books open
-// where this device last left them, as before.
+// key-value storage (CloudSync.swift has the store, the setting and what
+// both kinds of syncing share; AnnotationSync.swift does bookmarks and
+// highlights). With no account (or the setting off) nothing here does
+// anything, and books open where this device last left them, as before.
 //
-// Only the last place in each book is shared, never bookmarks, highlights or
-// anything else. Each book has one entry, under its identity key (the same
+// Each book has one entry, under its identity key (the same
 // path-independent key its local record uses, docs/per-book-data.md), so the
 // same book matches on every device wherever its file is kept:
 //
@@ -27,51 +25,6 @@ import Foundation
 // new ones are written). Apple also limits how often an app may write, so
 // places go up when a book closes, when the app goes to the background, and
 // at most every 30 seconds while reading (`PositionSync.note`).
-
-/// The part of iCloud key-value storage Platen uses, so the logic can be
-/// tested with a stand-in (and never touches iCloud in tests).
-protocol CloudKeyValueStore: AnyObject {
-    func data(forKey key: String) -> Data?
-    /// Stores the value, or removes the key when it is nil.
-    func set(_ data: Data?, forKey key: String)
-    var allKeys: [String] { get }
-    /// Asks the system to fetch what other devices wrote and send ours.
-    func synchronize()
-}
-
-/// The real store: the system's iCloud key-value storage for this app (the
-/// `com.apple.developer.ubiquity-kvstore-identifier` entitlement). Without
-/// the entitlement or an iCloud account it simply keeps nothing.
-final class UbiquitousKeyValueStore: CloudKeyValueStore {
-    private let store = NSUbiquitousKeyValueStore.default
-
-    func data(forKey key: String) -> Data? { store.data(forKey: key) }
-
-    func set(_ data: Data?, forKey key: String) {
-        if let data { store.set(data, forKey: key) } else { store.removeObject(forKey: key) }
-    }
-
-    var allKeys: [String] { Array(store.dictionaryRepresentation.keys) }
-
-    func synchronize() { store.synchronize() }
-}
-
-#if DEBUG
-/// A store in memory, for automated runs (see `PositionSync.cloud`).
-final class MemoryKeyValueStore: CloudKeyValueStore {
-    private var values: [String: Data] = [:]
-    /// Returned for every book that has no entry of its own.
-    var fake: CloudPosition?
-
-    func data(forKey key: String) -> Data? {
-        values[key] ?? fake.flatMap { try? JSONEncoder().encode($0) }
-    }
-
-    func set(_ data: Data?, forKey key: String) { values[key] = data }
-    var allKeys: [String] { Array(values.keys) }
-    func synchronize() {}
-}
-#endif
 
 /// One book's place, as shared through iCloud.
 struct CloudPosition: Codable, Equatable {
@@ -146,10 +99,8 @@ enum PositionDecision: Equatable {
 final class PositionSync {
     static let shared = PositionSync()
 
-    /// The key prefix of Platen's entries, so Clear removes only these.
+    /// The key prefix of the places, so Clear removes only these.
     static let prefix = "pos."
-    /// Settings › Sync Reading Position with iCloud (on unless turned off).
-    static let enabledKey = "syncPositionWithICloud"
     /// The most books kept (Apple's limit is 1,024 keys and 1 MB in all).
     static let defaultLimit = 500
     /// The least time between two writes of one book while reading.
@@ -163,77 +114,44 @@ final class PositionSync {
     /// it at launch (UIKit and AppKit are not available here).
     static var deviceName = ""
 
-    private let defaults: UserDefaults
+    private let sync: CloudSync
     private let limit: Int
     private let now: () -> Date
     /// Places noted since they were last written, by book key.
     private var pending: [String: CloudPosition] = [:]
     /// When each book was last written.
     private var lastWrite: [String: Date] = [:]
-    private var observer: NSObjectProtocol?
 
-    /// - Parameter store: nil means iCloud, made only when first needed.
-    init(store: CloudKeyValueStore? = nil, defaults: UserDefaults = AppDefaults.store,
-         limit: Int = PositionSync.defaultLimit, now: @escaping () -> Date = Date.init) {
-        self.injected = store
-        self.defaults = defaults
+    init(sync: CloudSync = .shared, limit: Int = PositionSync.defaultLimit, now: @escaping () -> Date = Date.init) {
+        self.sync = sync
         self.limit = limit
         self.now = now
+        // Another device's place arriving: tell the open books.
+        sync.onChange(prefix: Self.prefix) { [weak self] books in
+            NotificationCenter.default.post(name: Self.didChangeNotification, object: self, userInfo: ["keys": books])
+        }
+        // Switched off: nothing noted is written later.
+        sync.onTurnedOff { [weak self] in self?.pending.removeAll() }
     }
 
-    private let injected: CloudKeyValueStore?
-    private lazy var cloud: CloudKeyValueStore = {
-        if let injected { return injected }
-        #if DEBUG
-        // Automated runs (PLATEN_TEST_HOME) never touch the reader's iCloud:
-        // they get a store of their own, in memory. PLATEN_FAKE_CLOUD_POSITION
-        // ("<place>|<fraction>|<device>") pretends another device has just
-        // read every book to that place, to check the question.
-        let environment = ProcessInfo.processInfo.environment
-        if environment["PLATEN_TEST_HOME"] != nil || environment["PLATEN_FAKE_CLOUD_POSITION"] != nil {
-            let memory = MemoryKeyValueStore()
-            if let fake = environment["PLATEN_FAKE_CLOUD_POSITION"]?.split(separator: "|").map(String.init), fake.count == 3 {
-                memory.fake = CloudPosition(position: fake[0], fraction: Double(fake[1]) ?? 0, time: Date(),
-                                            device: fake[2], installation: "fake")
-            }
-            return memory
-        }
-        #endif
-        let real = UbiquitousKeyValueStore()
-        // Another device's change arriving: tell the open books.
-        observer = NotificationCenter.default.addObserver(
-            forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-            object: NSUbiquitousKeyValueStore.default, queue: .main
-        ) { [weak self] note in
-            let keys = note.userInfo?[NSUbiquitousKeyValueStoreChangedKeysKey] as? [String] ?? []
-            self?.externalChange(keys)
-        }
-        real.synchronize()
-        return real
-    }()
+    /// With a store of its own (tests).
+    convenience init(store: CloudKeyValueStore, defaults: UserDefaults,
+                     limit: Int = PositionSync.defaultLimit, now: @escaping () -> Date = Date.init) {
+        self.init(sync: CloudSync(store: store, defaults: defaults), limit: limit, now: now)
+    }
 
-    // MARK: - The setting
+    private var cloud: CloudKeyValueStore { sync.store }
 
-    /// Settings › Sync Reading Position with iCloud: on unless turned off.
-    /// Off, nothing is read from or written to iCloud.
+    /// Settings › Sync with iCloud (CloudSync): off, nothing is read from or
+    /// written to iCloud.
     var isEnabled: Bool {
-        get { defaults.object(forKey: Self.enabledKey) as? Bool ?? true }
-        set {
-            guard newValue != isEnabled else { return }
-            defaults.set(newValue, forKey: Self.enabledKey)
-            if !newValue { pending.removeAll() }
-            log.info("position sync \(newValue ? "on" : "off", privacy: .public)")
-        }
+        get { sync.isEnabled }
+        set { sync.isEnabled = newValue }
     }
 
-    /// A short random number for this installation, made once and kept.
-    lazy var installation: String = {
-        let key = "positionSyncInstallation"
-        if let saved = defaults.string(forKey: key) { return saved }
-        let made = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)).lowercased()
-        defaults.set(made, forKey: key)
-        return made
-    }()
+    /// This installation's number (CloudSync), so a device never offers its
+    /// own place back to itself.
+    var installation: String { sync.installation }
 
     // MARK: - Reading
 
@@ -244,10 +162,7 @@ final class PositionSync {
     }
 
     /// Asks iCloud for what other devices have written (when a book opens).
-    func refresh() {
-        guard isEnabled else { return }
-        cloud.synchronize()
-    }
+    func refresh() { sync.refresh() }
 
     /// What to do with the shared place in a book, given this device's own
     /// (nil if it has never opened the book). Always `.stay` when off.
@@ -330,21 +245,12 @@ final class PositionSync {
     func clear() {
         pending.removeAll()
         lastWrite.removeAll()
-        for key in cloud.allKeys where key.hasPrefix(Self.prefix) { cloud.set(nil, forKey: key) }
-        cloud.synchronize()
+        sync.removeAll(prefix: Self.prefix)
     }
 
-    // MARK: - Changes from other devices
-
-    /// Called when another device's place arrives while a book is open.
+    /// Posted when another device's place arrives (`userInfo["keys"]`: the
+    /// books), for the books that are open.
     static let didChangeNotification = Notification.Name("PlatenPositionSyncDidChange")
-
-    private func externalChange(_ keys: [String]) {
-        guard isEnabled else { return }
-        let books = keys.filter { $0.hasPrefix(Self.prefix) }.map { String($0.dropFirst(Self.prefix.count)) }
-        guard !books.isEmpty else { return }
-        NotificationCenter.default.post(name: Self.didChangeNotification, object: self, userInfo: ["keys": books])
-    }
 }
 
 // MARK: - The question

@@ -51,13 +51,29 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
     weak var highlightHost: PDFHighlightHost? { didSet { drawHighlights() } }
     let highlightLayer = PDFHighlightLayer()
 
-    /// Changes the record's highlights, then shows, draws and saves them
-    /// (at once, as bookmarks are).
-    func changeHighlights(_ change: (inout BookRecord) -> Void) {
+    /// Changes the record's bookmarks or highlights (nothing, when the
+    /// change is another device's), then brings them in step with the
+    /// reader's other devices (AnnotationSync), saves them at once, and
+    /// shows and draws what differs.
+    func changeAnnotations(_ change: (inout BookRecord) -> Void = { _ in }) {
         change(&record)
-        state.highlights = record.highlightList
-        drawHighlights()
+        AnnotationSync.shared.reconcile(&record)
         PositionStore.shared.saveNow(record)
+        if state.bookmarks != record.bookmarks {
+            state.bookmarks = record.bookmarks
+            state.isPageBookmarked = isBookmarked(anyOf: pagesOnScreen)
+        }
+        if state.highlights != record.highlightList {
+            state.highlights = record.highlightList
+            drawHighlights()
+        }
+    }
+
+    /// The pages last reported on screen (`pageChanged`), for the ribbon.
+    private var pagesOnScreen: [Int] = []
+
+    private func isBookmarked(anyOf pages: [Int]) -> Bool {
+        pages.contains { page in record.bookmarks.contains { $0.cfi == Self.href(page: page) } }
     }
 
     /// The outline entry a page falls under, as the contents show it.
@@ -157,6 +173,9 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
         default:
             break
         }
+        // Bookmarks and highlights made on other devices join this one's
+        // (AnnotationSync); the record is saved with them when the PDF is.
+        AnnotationSync.shared.reconcile(&record)
         record.lastKnownPath = url.path
         record.lastOpened = Date()
         self.record = record
@@ -262,7 +281,8 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
             state.pagesLeftInChapter = max(0, pageCount - index - 1)
         }
         state.columnsOnScreen = max(visible.count, 1)
-        state.isPageBookmarked = visible.contains { page in record.bookmarks.contains { $0.cfi == Self.href(page: page) } }
+        pagesOnScreen = visible
+        state.isPageBookmarked = isBookmarked(anyOf: visible)
 
         // Back: kept after a jump until the reader moves away from where
         // the jump landed.
@@ -301,7 +321,10 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
 
     func saveNow() {
         PositionStore.shared.saveNow(record)
-        PositionSync.shared.flush(key: record.key) // the window is closing, or the app stepping back
+        // The window is closing, or the app stepping back: what was waiting
+        // goes to iCloud now.
+        PositionSync.shared.flush(key: record.key)
+        AnnotationSync.shared.flush(key: record.key)
     }
 
     // MARK: - The page on other devices (PositionSync)
@@ -309,6 +332,7 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
     private var openingPage: Int?
     private var hasMovedSinceOpening = false
     private var syncObserver: NSObjectProtocol?
+    private var annotationObserver: NSObjectProtocol?
 
     /// A page index from a place (`page:<index>`), within the document.
     private static func page(of position: String) -> Int? {
@@ -318,6 +342,13 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
     /// A newer page arriving from another device while the PDF is open is
     /// offered too.
     private func watchForOtherDevices() {
+        // Bookmarks and highlights changed on another device join in at once.
+        annotationObserver = NotificationCenter.default.addObserver(
+            forName: AnnotationSync.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            guard let self, (note.userInfo?["keys"] as? [String])?.contains(self.record.key) == true else { return }
+            self.changeAnnotations()
+        }
         syncObserver = NotificationCenter.default.addObserver(
             forName: PositionSync.didChangeNotification, object: nil, queue: .main
         ) { [weak self] note in
@@ -334,6 +365,7 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
 
     deinit {
         if let syncObserver { NotificationCenter.default.removeObserver(syncObserver) }
+        if let annotationObserver { NotificationCenter.default.removeObserver(annotationObserver) }
     }
 
     /// A jump through the contents, a bookmark, a search result or the
@@ -356,33 +388,26 @@ final class PDFReaderModel: NSObject, PDFDocumentDelegate {
     /// Adds a bookmark for the first page on screen, or removes the
     /// bookmarks of every page on screen if there are any.
     func toggleBookmark(visible: [Int]) {
-        let marked = record.bookmarks.filter { b in visible.contains { Self.href(page: $0) == b.cfi } }
-        if !marked.isEmpty {
-            record.bookmarks.removeAll { b in marked.contains(b) }
+        pagesOnScreen = visible
+        if isBookmarked(anyOf: visible) {
+            changeAnnotations { $0.removeBookmarks { b in visible.contains { Self.href(page: $0) == b.cfi } } }
         } else if let index = visible.first {
             let text = document.page(at: index)?.string ?? ""
             let snippet = text.split(whereSeparator: \.isNewline)
                 .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
-            record.bookmarks.append(BookRecord.Bookmark(
+            let bookmark = BookRecord.Bookmark(
                 cfi: Self.href(page: index),
                 snippet: String(snippet.prefix(120)),
                 chapter: outlineStarts.last { $0.page <= index }?.label,
                 page: pageLabel(index),
-                fraction: fraction(ofPage: index)))
-            record.bookmarks.sort { ($0.fraction ?? 0) < ($1.fraction ?? 0) }
+                fraction: fraction(ofPage: index))
+            changeAnnotations { $0.add(bookmark) }
         }
-        bookmarksChanged(visible: visible)
     }
 
     func removeBookmark(cfi: String, visible: [Int]) {
-        record.bookmarks.removeAll { $0.cfi == cfi }
-        bookmarksChanged(visible: visible)
-    }
-
-    private func bookmarksChanged(visible: [Int]) {
-        state.bookmarks = record.bookmarks
-        state.isPageBookmarked = visible.contains { page in record.bookmarks.contains { $0.cfi == Self.href(page: page) } }
-        PositionStore.shared.saveNow(record) // bookmarks are saved at once
+        pagesOnScreen = visible
+        changeAnnotations { $0.removeBookmarks { $0.cfi == cfi } }
     }
 
     // MARK: - Search

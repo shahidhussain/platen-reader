@@ -57,6 +57,10 @@ public struct BookRecord: Codable, Equatable, Sendable {
         /// The reader's note, if they wrote one.
         public var note: String?
         public var created: Date
+        /// When its colour or note was last changed, if ever. Between two
+        /// devices the later change wins (BookAnnotations.swift). Optional:
+        /// older files lack it.
+        public var modified: Date?
         /// Chapter title and printed page (when the book has a page list).
         public var chapter: String?
         public var page: String?
@@ -117,6 +121,18 @@ public struct BookRecord: Codable, Equatable, Sendable {
     public var highlightList: [Highlight] {
         get { highlights ?? [] }
         set { highlights = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// The bookmarks and highlights the reader removed, and when, so that
+    /// another device that still has them removes them too rather than
+    /// handing them back (BookAnnotations.swift). Optional: absent when
+    /// nothing was removed, and in older files; use `deletionList`.
+    public var deleted: [Deletion]?
+
+    /// The removals, or none.
+    public var deletionList: [Deletion] {
+        get { deleted ?? [] }
+        set { deleted = newValue.isEmpty ? nil : newValue }
     }
 
     public init(key: String, uniqueIdentifier: String?, fingerprint: String) {
