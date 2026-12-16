@@ -396,12 +396,22 @@ final class PageTurnAnimator {
         var velocity: CGFloat = 0
         /// Reduce Motion: no movement, just a turn when the finger lifts.
         var still: Bool
+        /// The finger lifted short of a turn while the page underneath was
+        /// still turning: the old page is floating back already (`returnEarly`),
+        /// and the page underneath is turned back, unseen, once it has turned.
+        var returning = false
+        /// That float back has finished.
+        var returnDone = false
     }
     private var swipe: Swipe?
 
     /// A finger has started moving the page sideways. `leafMovesLeft` says
     /// which way it moves.
     func beginSwipe(_ request: PageTurn, leafMovesLeft: Bool) {
+        // A page still floating back after a short swipe settles first (a
+        // fifth of a second): starting now would start from the page half
+        // turned underneath it. This swipe is let go.
+        if swipe?.returning == true { return }
         finishNow()
         generation += 1
         let turn = generation
@@ -433,6 +443,9 @@ final class PageTurnAnimator {
             self.turnOrReportEdge(swipe.request) { moved in
                 guard self.generation == turn, self.swipe != nil else { return }
                 self.swipe?.moved = moved
+                // Floating back already: the old page's picture stays on top
+                // until the page underneath is turned back (finishReturn).
+                if self.swipe?.returning == true { return self.settleIfReady() }
                 if moved {
                     self.pageView.alpha = 1
                 } else {
@@ -450,7 +463,7 @@ final class PageTurnAnimator {
 
     /// The finger moved: `translation` is its distance from where it began.
     func moveSwipe(translation: CGFloat) {
-        guard var swipe else { return }
+        guard var swipe, !swipe.returning else { return }
         // Only the chosen direction: the page cannot pass where it started.
         swipe.distance = max(0, translation * swipe.sign)
         self.swipe = swipe
@@ -459,7 +472,7 @@ final class PageTurnAnimator {
 
     /// The finger lifted (or the gesture was cancelled, `cancelled`).
     func endSwipe(velocity: CGFloat, cancelled: Bool) {
-        guard var swipe else { return }
+        guard var swipe, !swipe.returning else { return }
         let width = max(pageView.bounds.width, 1)
         let along = velocity * swipe.sign // positive: towards turning
         swipe.velocity = along
@@ -478,7 +491,7 @@ final class PageTurnAnimator {
     /// Places the old page (the picture) and the new page (the live view)
     /// for the finger's current distance.
     private func layoutSwipe() {
-        guard let swipe, !swipe.still else { return }
+        guard let swipe, !swipe.still, !swipe.returning else { return }
         let width = pageView.bounds.width
         let dx = swipe.distance * swipe.sign
         if !swipe.covered {
@@ -499,9 +512,21 @@ final class PageTurnAnimator {
     /// finish the turn or put the old page back.
     private func settleIfReady() {
         guard let swipe, let commit = swipe.commit else { return }
+        if swipe.returning {
+            // Floating back: done once the float has ended and the page
+            // underneath has turned (or found nowhere to go).
+            if swipe.returnDone, let moved = swipe.moved { finishReturn(moved: moved) }
+            return
+        }
         // The picture or the turn underneath are still on their way.
         if !swipe.covered || swipe.moved == nil {
             if !swipe.covered, !commit { springBack() } // nothing turned yet
+            // Short of a turn, with the page underneath still turning (the
+            // web page and its glow can take a few tenths of a second): the
+            // old page floats back now, rather than holding still where the
+            // finger left it and then jumping back once the turn was done,
+            // the jerk the reader saw (16 Dec 2026).
+            else if !commit { returnEarly() }
             return
         }
         let turn = generation
@@ -544,6 +569,49 @@ final class PageTurnAnimator {
         }
     }
 
+    /// The finger lifted short of a turn before the page underneath had
+    /// turned: floats the old page's picture back into place at once.
+    private func returnEarly() {
+        guard var swipe else { return }
+        let turn = generation
+        swipe.returning = true
+        self.swipe = swipe
+        // As for any settle: what is left of the way at the finger's speed.
+        let speed = max(abs(swipe.velocity), 1)
+        let duration = min(0.3, max(0.12, Double(swipe.distance / speed)))
+        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut, .allowUserInteraction]) {
+            self.cover?.transform = .identity
+        } completion: { _ in
+            guard self.generation == turn, self.swipe != nil else { return }
+            self.swipe?.returnDone = true
+            self.settleIfReady()
+        }
+    }
+
+    /// The old page has floated back and the page underneath has turned:
+    /// turns it back, unseen under the picture, then uncovers the live page.
+    private func finishReturn(moved: Bool) {
+        guard let swipe else { return }
+        let turn = generation
+        self.swipe = nil
+        pageView.alpha = 0
+        pageView.transform = .identity
+        guard moved else {
+            // At the start or end of the book: nothing turned, so the live
+            // page is the old page already.
+            pageView.alpha = 1
+            endSlide(turned: false)
+            removeCover()
+            return
+        }
+        turnUnderneath(swipe.request.opposite) { _ in
+            guard self.generation == turn else { return }
+            self.endSlide(turned: false)
+            self.pageView.alpha = 1
+            self.removeCover()
+        }
+    }
+
     /// Puts the live page back where it belongs, with no turn.
     private func springBack() {
         let turn = generation
@@ -563,6 +631,9 @@ final class PageTurnAnimator {
     /// Ends whatever is being drawn at once, leaving the live page in place.
     /// Any turn underneath has already happened (or will, unseen).
     func finishNow() {
+        // A page floating back whose page underneath has turned: turn that
+        // back too, so a tap now starts from the page the reader sees.
+        if let swipe, swipe.returning, swipe.moved == true { turnUnderneath(swipe.request.opposite) { _ in } }
         generation += 1
         swipe = nil
         // Whatever turned underneath is the page now; its glow with it.

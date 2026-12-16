@@ -431,8 +431,9 @@ func recheckAway(_ items: [RecentItem], in reach: Binding<[RecentItem.ID: Reach]
 /// when. Tapping one shows it inside this tab. Folders browsed into from
 /// there are not added: the list holds only what the reader chose, so it
 /// stays tidy. Each is checked in the background; one that does not answer
-/// is greyed. A long press removes it from the list (a sideways swipe moves
-/// between the home screen's tabs); + adds a folder. The gear's menu holds
+/// is greyed. On iOS a long press picks a folder up to drag it into a new
+/// place, and a swipe to the left removes it from the list (on the Mac,
+/// its menu); + adds a folder. The gear's menu holds
 /// Settings and Edit Home, which shows handles to drag the folders (and the
 /// sections) into an order of the reader's own, kept by the list
 /// (`RecentList.isOrderedByHand`), and delete buttons; Done (top right)
@@ -573,6 +574,20 @@ struct RecentFoldersView: View {
                     // While editing, rows are only moved or deleted (not
                     // greyed, as disabling them would make them look gone).
                     .allowsHitTesting(!editing)
+                    #if os(iOS)
+                    // A long press picks the row up to drag it into a new
+                    // place (`onMove`, below), and nothing else: a menu on
+                    // the same press fought the drag (the reader's choice,
+                    // 16 Dec 2026). Removing is a swipe to the left, the
+                    // usual iOS way, or Edit Home's delete buttons. Named
+                    // Remove, not the system's Delete: the folder itself is
+                    // not touched.
+                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        Button(role: .destructive) { recents.remove(item) } label: {
+                            Label("Remove", systemImage: "minus.circle")
+                        }
+                    }
+                    #else
                     .contextMenu {
                         if let reveal = actions.reveal {
                             Button { reveal(RecentItem.pathURL(item.path)) } label: {
@@ -583,6 +598,7 @@ struct RecentFoldersView: View {
                             Label("Remove from List", systemImage: "minus.circle")
                         }
                     }
+                    #endif
             }
             .onMove { recents.move(fromOffsets: $0, toOffset: $1) }
             .onDelete { offsets in
