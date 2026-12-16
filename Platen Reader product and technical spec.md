@@ -180,7 +180,7 @@ Bookmarks, and highlights with optional notes, are the annotation features. High
 **Highlights and notes** (books that flow and, since 9 Dec 2026, PDFs, on both apps; not fixed-layout books, whose pages foliate-js cannot mark. A PDF's highlights are drawn over its pages while it is open and kept outside the file like a book's: Platen never writes to a PDF)
 
 - Select some words, then choose Highlight or Add Note: on the Mac from the context menu or Edit › Highlight (⌃⌘H) and Add Note… (⌃⌘N); on iOS from the menu over the selection. A highlight takes the colour last used.
-- Four colours (yellow, green, blue, pink) or an underline. Light pages blend the colour in like a highlighter pen; dark pages lay it over more faintly. A highlight with a note has a small dot at its end.
+- An underline (the default, first in the menu, as a colour behind the words looked too like the selection) or four colours (yellow, green, blue, pink). Light pages blend the colour in like a highlighter pen; dark pages lay it over more faintly. A highlight with a note has a small speech bubble just after its last word, the note mark readers know from other reading apps.
 - A click or tap on a highlight offers the colours, Add Note or Edit Note, Copy with Citation and Remove.
 - The note editor is a sheet showing the highlighted words above the note. An emptied note is removed.
 - The contents panel has a Highlights tab: every highlight in reading order with its colour, chapter, printed page and note. Choosing one goes there; Export… (and File › Export Highlights… on the Mac) saves or shares them all as Markdown, each passage quoted under its chapter with its page and note.

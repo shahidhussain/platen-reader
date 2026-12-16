@@ -13,15 +13,16 @@ import { reader } from './state.js'
 import { post } from './bridge.js'
 import { Overlayer } from '../foliate/overlayer.js'
 
-// The four colours behind the words, and the underline's colour. Light pages
-// multiply the colour into the paper, as a highlighter pen does; on dark
-// pages that would vanish, so the colour is laid over more faintly instead.
+// The underline's colour (the default style), and the four colours behind
+// the words. Light pages multiply the colour into the paper, as a
+// highlighter pen does; on dark pages that would vanish, so the colour is
+// laid over more faintly instead.
 const colours = {
+    underline: '#d9480f',
     yellow: '#ffd23f',
     green: '#7bd88f',
     blue: '#6cb4ff',
     pink: '#ff8fc0',
-    underline: '#d9480f',
 }
 
 // cfi → { id, style, note, index }, as Swift last sent them.
@@ -44,19 +45,33 @@ function draw(rects, options) {
         g.style.opacity = dark ? '.32' : '.45'
         g.style.mixBlendMode = dark ? 'normal' : 'multiply'
     }
-    // A highlight with a note has a small dot at its end, so it can be told
-    // apart at a glance.
-    const last = Array.from(rects).filter(r => r.width > 0).at(-1)
+    // A highlight with a note has a small speech bubble just after its last
+    // word, raised like a footnote mark, so it can be told apart at a
+    // glance: the note mark readers know from other reading apps (a plain
+    // dot, as it was, did not say "note"). The last line is the last rect
+    // with any real width; a selection that ran on past the end of a
+    // paragraph can leave a sliver at the start of the next line, which
+    // put the mark at the left of the page.
+    const lines = Array.from(rects).filter(r => r.width > 0)
+    const widest = Math.max(0, ...lines.map(r => r.width))
+    const last = lines.filter(r => r.width >= Math.min(widest, 8)).at(-1)
     if (note && last) {
-        const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
-        dot.setAttribute('cx', last.right + 3)
-        dot.setAttribute('cy', last.top + 3)
-        dot.setAttribute('r', 3)
-        dot.setAttribute('fill', colours[style] ?? colours.yellow)
-        dot.style.opacity = '1'
-        dot.style.mixBlendMode = 'normal'
+        const bubble = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+        // 9 × 7 px, with rounded corners and a tail at the bottom left
+        // pointing back at the words.
+        const x = last.right + 2, y = last.top - 3
+        bubble.setAttribute('d', `M${x + 1.5} ${y}h6a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5`
+            + `h-3.5l-2.5 2.2v-2.2h-0.5a1.5 1.5 0 0 1-1.5-1.5v-4a1.5 1.5 0 0 1 1.5-1.5z`)
+        bubble.setAttribute('fill', colours[style] ?? colours.underline)
+        // The pale colours (yellow above all) need an edge on a light page.
+        if (!dark && style !== 'underline') {
+            bubble.setAttribute('stroke', 'rgba(0, 0, 0, .35)')
+            bubble.setAttribute('stroke-width', '.75')
+        }
+        bubble.style.opacity = '1'
+        bubble.style.mixBlendMode = 'normal'
         const marker = document.createElementNS('http://www.w3.org/2000/svg', 'g')
-        marker.append(g, dot)
+        marker.append(g, bubble)
         return marker
     }
     return g

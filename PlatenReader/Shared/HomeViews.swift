@@ -301,14 +301,54 @@ struct BookShelfView: View {
     /// Checks the book (a share may have gone), then opens it, or its copy
     /// on this device; if neither, it is greyed and, if `sayIfNot`, said.
     private func checkThenOpen(_ item: RecentItem, sayIfNot: Bool) async {
-        let answer = await recents.reachability(of: item, timeout: 10)
+        // With a copy kept on this device, the reader waits no more than a
+        // few seconds for the book's own place: on a poor connection a check
+        // can take the full ten seconds to fail, which felt like a hang
+        // (the reader saw it, 15 Dec 2026). After that the copy opens, and
+        // the check carries on in the background, only to update the cover's
+        // badge. The copy is the same book (same identity), so its position,
+        // bookmarks, highlights and notes are the same, and sync in the usual
+        // way once the connection is back.
+        let copy = offline.copyURL(forBookAt: item.path)
+        let check = Task { await recents.reachability(of: item, timeout: 10) }
+        if copy != nil {
+            let gaveUp = Task { @MainActor in
+                try? await Task.sleep(for: .seconds(Self.copyWait))
+                guard !Task.isCancelled, opening == item.id, let copy else { return }
+                opening = nil
+                actions.openBook(copy)
+            }
+            let answer = await check.value
+            gaveUp.cancel()
+            guard opening == item.id else {
+                // The copy has opened already: the answer only updates the badge.
+                reach[item.id] = Reach(answer)
+                return
+            }
+            finishOpening(item, answer: answer, sayIfNot: sayIfNot)
+        } else {
+            let answer = await check.value
+            finishOpening(item, answer: answer, sayIfNot: sayIfNot)
+        }
+    }
+
+    /// How long a favourite kept on this device waits for its own place
+    /// before the copy opens instead (seconds).
+    private static let copyWait: Double = 3
+
+    /// Opens the book the check found, or the copy kept on this device, or
+    /// says it cannot be opened.
+    private func finishOpening(_ item: RecentItem, answer: RecentList.Reached, sayIfNot: Bool) {
         opening = nil
         reach[item.id] = Reach(answer)
         switch answer {
         case .yes(let url):
             actions.openBook(url)
-        case .inCloud(let url) where network.isOnline:
-            actions.openBook(url) // the reader downloads it
+        // Only in iCloud, and online: the reader downloads it, unless a copy
+        // is kept on this device, which opens at once instead (on a poor
+        // connection the download is the same wait again).
+        case .inCloud(let url) where network.isOnline && offline.copyURL(forBookAt: item.path) == nil:
+            actions.openBook(url)
         case .inCloud, .no, .noAnswer:
             if let copy = offline.copyURL(forBookAt: item.path) {
                 actions.openBook(copy)

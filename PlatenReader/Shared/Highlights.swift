@@ -2,9 +2,10 @@ import Foundation
 import PlatenCore
 import SwiftUI
 
-// Highlights and notes (docs/per-book-data.md): a passage marked in one of
-// four colours or underlined, with an optional note. Swift keeps them in the
-// book's record (BookRecord.Highlight); highlights.js draws them on the page.
+// Highlights and notes (docs/per-book-data.md): a passage underlined (the
+// default) or marked in one of four colours, with an optional note. Swift
+// keeps them in the book's record (BookRecord.Highlight); highlights.js
+// draws them on the page.
 // Books that flow only: fixed-layout books and PDFs have none.
 
 /// What a reader that has highlights can be asked to do (books, through
@@ -50,9 +51,9 @@ extension BookRecord.HighlightStyle {
     }
 
     /// The style the next highlight takes: the last one chosen, for every
-    /// book (settings are global).
+    /// book (settings are global), and the underline until one is chosen.
     static var lastUsed: Self {
-        get { AppDefaults.store.string(forKey: "highlightStyle").flatMap(Self.init) ?? .yellow }
+        get { AppDefaults.store.string(forKey: "highlightStyle").flatMap(Self.init) ?? .underline }
         set { AppDefaults.store.set(newValue.rawValue, forKey: "highlightStyle") }
     }
 }

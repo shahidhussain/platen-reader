@@ -36,10 +36,13 @@ public struct BookRecord: Codable, Equatable, Sendable {
         }
     }
 
-    /// How a highlight is drawn: one of four colours behind the words, or a
-    /// line under them. Saved by name, so names must never change.
+    /// How a highlight is drawn: a line under the words, or one of four
+    /// colours behind them. Saved by name, so names must never change; the
+    /// order is only the order in menus. The underline comes first and is
+    /// the default (`lastUsed`): a colour behind the words looked too like
+    /// the selection itself (the reader's choice, 15 Dec 2026).
     public enum HighlightStyle: String, Codable, CaseIterable, Sendable {
-        case yellow, green, blue, pink, underline
+        case underline, yellow, green, blue, pink
     }
 
     /// A passage the reader marked, with an optional note of their own.
