@@ -30,7 +30,8 @@ if [ -z "$team" ]; then
     echo "No team ID found: add your team ID to Config/Local.xcconfig (see Config/Shared.xcconfig)." >&2
     exit 1
 fi
-build=$(git rev-list --count HEAD)
+# The build number is the one in Config/Shared.xcconfig (raise it before each upload).
+build=$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' Config/Shared.xcconfig)
 version=$(sed -n 's/^MARKETING_VERSION = //p' Config/Shared.xcconfig)
 archive="$HOME/Library/Developer/Xcode/Archives/$(date +%Y-%m-%d)/Platen Reader $version ($build) Mac App Store.xcarchive"
 
@@ -38,7 +39,7 @@ echo "Archiving Platen Reader $version ($build) for the Mac App Store…"
 xcodebuild archive -project PlatenReader.xcodeproj -scheme PlatenReader -configuration Release \
     -destination "generic/platform=macOS" -derivedDataPath build/DerivedData-MacAppStore \
     -archivePath "$archive" -allowProvisioningUpdates \
-    DEVELOPMENT_TEAM="$team" CURRENT_PROJECT_VERSION="$build" | grep -E "error:|warning: .*(sign|entitle|profile)|ARCHIVE (SUCCEEDED|FAILED)" || true
+    DEVELOPMENT_TEAM="$team" | grep -E "error:|warning: .*(sign|entitle|profile)|ARCHIVE (SUCCEEDED|FAILED)" || true
 
 app="$archive/Products/Applications/Platen Reader.app"
 [ -d "$app" ] || { echo "The archive was not made: run again without the grep above to see why." >&2; exit 1; }

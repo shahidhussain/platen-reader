@@ -96,10 +96,11 @@ iPhone ones; `mac-capture.py` says what each key means.
 2. In Xcode, choose the **PlatenReader** scheme and **Any Mac** as the
    destination, then **Product › Archive**. (Or, without Xcode,
    `scripts/archive-mac-app-store.sh`, which also checks the archive is
-   sandboxed and numbers the build with the commit count.)
+   sandboxed.) Before archiving, raise `CURRENT_PROJECT_VERSION` in
+   `Config/Shared.xcconfig` above the last upload's build number: Xcode's
+   "Manage Version and Build Number" did not do it for the Mac.
 3. The Organizer opens on the archive: **Distribute App** › **App Store
-   Connect** › **Distribute**. Leave "Manage Version and Build Number"
-   ticked, so the build number is higher than the last. It takes a few
+   Connect** › **Distribute**. It takes a few
    minutes, then App Store Connect processes the build (up to an hour; an
    email says when).
 
