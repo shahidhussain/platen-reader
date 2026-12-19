@@ -20,7 +20,8 @@ public struct BookCoverInfo: Codable, Sendable, Equatable {
 ///
 /// - EPUB (and KEPUB): the picture the package marks as the cover, found the
 ///   way reading apps do (see `epubCoverPath`).
-/// - PDF: the first page, drawn.
+/// - PDF: the first page, drawn; the title and author from its document
+///   information.
 /// - MOBI, AZW, AZW3 and plain text: no picture yet (the title is shown
 ///   instead). MOBI covers come later.
 ///
@@ -29,7 +30,8 @@ public struct BookCoverInfo: Codable, Sendable, Equatable {
 public enum BookCover {
     /// Bump when extraction improves, so covers cached by an older version
     /// (or books cached as having none) are looked at again.
-    public static let version = 1
+    /// 2: a PDF's author is read too (it was the title only).
+    public static let version = 2
 
     public struct Result: Sendable {
         public var info: BookCoverInfo
@@ -163,19 +165,35 @@ public enum BookCover {
 
     // MARK: - PDF
 
-    /// The first page of a PDF, drawn on white, and the title from its
-    /// document information (if it has one).
+    /// One text field of a PDF's document information ("Title", "Author"),
+    /// or nil when it is missing or blank.
+    private static func pdfText(_ dictionary: CGPDFDictionaryRef, _ key: String) -> String? {
+        var string: CGPDFStringRef?
+        guard CGPDFDictionaryGetString(dictionary, key, &string), let string,
+              let text = CGPDFStringCopyTextString(string) as String? else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// A PDF's Author field as a list of names. The field is one piece of
+    /// text; several people are usually separated by semicolons ("Ann Lee;
+    /// Bo Ma"). Commas are left alone, since "Lee, Ann" is one person.
+    static func pdfAuthors(_ field: String?) -> [String] {
+        guard let field else { return [] }
+        return field.split(separator: ";")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// The first page of a PDF, drawn on white, and the title and author
+    /// from its document information (if it has them).
     public static func pdf(provider: CGDataProvider, maxPixelSize: Int) -> Result {
         guard let document = CGPDFDocument(provider), !document.isEncrypted || document.isUnlocked,
               let page = document.page(at: 1) else { return Result(info: BookCoverInfo()) }
         var info = BookCoverInfo()
         if let dictionary = document.info {
-            var string: CGPDFStringRef?
-            if CGPDFDictionaryGetString(dictionary, "Title", &string), let string,
-               let title = CGPDFStringCopyTextString(string) as String?,
-               !title.trimmingCharacters(in: .whitespaces).isEmpty {
-                info.title = title
-            }
+            info.title = pdfText(dictionary, "Title")
+            info.authors = pdfAuthors(pdfText(dictionary, "Author"))
         }
 
         guard maxPixelSize > 0 else { return Result(info: info) } // the title only (`info(from:)`)
