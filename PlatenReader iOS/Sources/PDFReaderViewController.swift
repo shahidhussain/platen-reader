@@ -138,7 +138,15 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
         let note = UIAction(title: String(localized: "Add Note"), image: UIImage(systemName: "note.text.badge.plus")) { [weak self] _ in
             self?.model?.highlightSelection(withNote: true)
         }
-        builder.insertSibling(UIMenu(options: .displayInline, children: [highlight, note]), afterMenu: .standardEdit)
+        var children: [UIMenuElement] = [highlight, note]
+        // Reading aloud from the sentence the selection begins in.
+        if offersReadAloudFromSelection {
+            children.append(UIAction(title: String(localized: "Read Aloud from Here"),
+                                     image: UIImage(systemName: "speaker.wave.2")) { [weak self] _ in
+                self?.readAloudFromSelection()
+            })
+        }
+        builder.insertSibling(UIMenu(options: .displayInline, children: children), afterMenu: .standardEdit)
     }
     override var pageView: UIView { pdfView }
     override var hasShownPage: Bool { model != nil }
@@ -1399,6 +1407,12 @@ extension PDFReaderViewController: PDFHighlightHost {
 extension PDFReaderViewController: PDFReadAloudHost {
     var readAloudStartPage: Int { visiblePages.first ?? 0 }
     var readAloudVisiblePages: [Int] { visiblePages }
+    /// Read Aloud from Here: where the selection begins.
+    var readAloudSelectionStart: (page: Int, offset: Int)? {
+        guard let selection = highlightSelection, let document = pdfView.document else { return nil }
+        return PDFReadAloud.start(of: selection, in: document)
+    }
+    func readAloudClearSelection() { pdfView.clearSelection() }
 
     /// Turns to `index` when the voice reaches it: with the page-turn
     /// animation when it is the next page, else straight there.

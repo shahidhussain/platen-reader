@@ -35,6 +35,12 @@
 //   words, or held on one with no voice until it was turned by hand (the
 //   reader asked for the pause, 27 Nov 2026). Reading started on a page
 //   with no words stays on it the same moment first.
+// - Read Aloud from Here (the menu over a selection). `noteSelection`
+//   keeps where the selection begins as the reader chooses it (a question
+//   about the voice may come before reading starts, and the selection is
+//   taken away so the underline shows); `start(from, true)` then reads from
+//   the start of the sentence it begins in, or from the page's top if that
+//   sentence began on the page before (the reader asked, 19 Dec 2026).
 // - `stop` takes the underline away.
 
 import { reader } from './state.js'
@@ -82,6 +88,10 @@ let sentSoFar = null
 // The page last stayed on for a picture (a picture page is stayed on once,
 // however many pictures it has).
 let lingeredOn = null
+// Where the selection began when Read Aloud from Here was chosen
+// ({ index, point }: its section and a collapsed range), until reading
+// starts from it.
+let selectionStart = null
 // The sentence highlighted now, as a foliate annotation.
 let highlighted = null
 let drawing = false
@@ -192,7 +202,11 @@ async function nextSSML(fromRange, live) {
 // onto the page is cut to begin there. (Reading it from its start, on the
 // page before, turned the page back.) `pageStart` is the page's start; the
 // cut sentence's mark is the part on the page, so its words still line up.
-function fromPage(sentence, range, pageStart) {
+//
+// Read Aloud from Here passes the selection's start as `pageStart` and the
+// page's top as `floor`: the sentence the selection begins in is read
+// whole if it begins on the page, else from the page's top.
+function fromPage(sentence, range, pageStart, floor = null) {
     if (!range || !pageStart || range.startContainer.ownerDocument !== pageStart.startContainer.ownerDocument)
         return { sentence, range }
     try {
@@ -202,8 +216,11 @@ function fromPage(sentence, range, pageStart) {
         if (pageStart.comparePoint(range.endContainer, range.endOffset) <= 0) return null
         // Begins before the page: only the part on it.
         if (pageStart.comparePoint(range.startContainer, range.startOffset) < 0) {
+            // (From a selection: whole, if it begins on the page showing.)
+            if (floor && floor.comparePoint(range.startContainer, range.startOffset) >= 0) return { sentence, range }
+            const cut = floor ?? pageStart
             const part = range.cloneRange()
-            part.setStart(pageStart.startContainer, pageStart.startOffset)
+            part.setStart(cut.startContainer, cut.startOffset)
             const text = part.toString().replace(/\s+/g, ' ').trim()
             if (!/[\p{L}\p{N}]/u.test(text)) return null
             return { sentence: { ...sentence, text }, range: part }
@@ -269,8 +286,9 @@ function pointOf(range, atEnd = false) {
 }
 
 // Sends about BATCH sentences, or what is left of the book. `page`: reading
-// starts on this page (the first call only).
-async function sendMore(page, live) {
+// starts on this page (the first call only). `floor`: for Read Aloud from
+// Here, the top of the page showing (see `fromPage`).
+async function sendMore(page, live, floor) {
     let sent = 0
     // The page's start, for the first block only (see `fromPage`).
     let pageStart = page ? page.cloneRange() : null
@@ -296,7 +314,7 @@ async function sendMore(page, live) {
         const ranges = rangesOf(cursor.tts, block.sentences.map(s => s.mark).filter(m => m != null))
         const sentences = block.sentences
             .filter(s => s.text && /[\p{L}\p{N}]/u.test(s.text))
-            .map(s => pageStart ? fromPage(s, ranges.get(s.mark), pageStart) : { sentence: s, range: ranges.get(s.mark) })
+            .map(s => pageStart ? fromPage(s, ranges.get(s.mark), pageStart, floor) : { sentence: s, range: ranges.get(s.mark) })
             .filter(x => x)
             .map(({ sentence, range }) => {
                 let cfi = null
@@ -366,7 +384,10 @@ async function picture(cfi) {
 // `from` (a CFI: the one read last, kept with the book's place) if it
 // begins on this page, so coming back to a book carries on where the voice
 // was rather than at the page's top (the reader asked, 9 Dec 2026).
-async function start(from) {
+// `atSelection`: from the selection noted by `noteSelection` instead.
+async function start(from, atSelection = false) {
+    const picked = atSelection ? selectionStart : null
+    selectionStart = null
     const mine = ++reading
     following = true
     active = true
@@ -379,6 +400,10 @@ async function start(from) {
     if (mine !== reading) return
     cursor = first
     if (!cursor) return send('readAloudEnd')
+    if (picked && picked.index === shown.index) {
+        const begin = fromPoint(picked.point)
+        if (begin) return queueSend(begin.range, mine, begin.floor)
+    }
     const resumed = from ? fromSentence(from, shown) : null
     if (resumed) return queueSend(resumed, mine)
     // Started on a page with no words (a picture, a cover): it is stayed on
@@ -406,6 +431,37 @@ function fromSentence(cfi, shown) {
     } catch { return null }
 }
 
+// Read Aloud from Here was chosen: keeps where the selection begins, and
+// takes the selection away (the underline shows in its place). Returns
+// whether there was one.
+function noteSelection() {
+    selectionStart = null
+    for (const { doc, index } of reader.view?.renderer?.getContents?.() ?? []) {
+        const selection = doc?.getSelection()
+        if (!selection || selection.isCollapsed || !selection.rangeCount) continue
+        selectionStart = { index, point: pointOf(selection.getRangeAt(0)) }
+        selection.removeAllRanges()
+        return true
+    }
+    return false
+}
+
+// Where reading from a selection's start begins: a range from that point
+// to the end of the page showing, with the page's top as the floor (see
+// `fromPage`); without a floor if the point is not on the page (reading
+// then begins at the point itself). Null if the page is not known.
+function fromPoint(point) {
+    const visible = reader.view.lastLocation?.range
+    if (!visible) return null
+    try {
+        const range = point.cloneRange()
+        const sameDoc = visible.startContainer.ownerDocument === point.startContainer.ownerDocument
+        const onPage = sameDoc && visible.comparePoint(point.startContainer, point.startOffset) === 0
+        if (onPage) range.setEnd(visible.endContainer, visible.endOffset)
+        return { range, floor: onPage ? pointOf(visible) : null }
+    } catch { return null }
+}
+
 async function more() {
     if (!active || !cursor) return
     return queueSend(null, reading)
@@ -413,9 +469,9 @@ async function more() {
 
 // Gathers and sends sentences for reading `mine` once the request before
 // has finished (see `reading`).
-function queueSend(page, mine) {
+function queueSend(page, mine, floor = null) {
     const live = () => active && mine === reading
-    const run = sending.then(() => live() ? sendSafely(page, live) : undefined)
+    const run = sending.then(() => live() ? sendSafely(page, live, floor) : undefined)
     sending = run.catch(() => {})
     return run
 }
@@ -424,9 +480,9 @@ function queueSend(page, mine) {
 // waiting for sentences that never come (reading held on its page with no
 // voice; a chapter foliate could not split into sentences did that, 30 Nov
 // 2026).
-async function sendSafely(page, live) {
+async function sendSafely(page, live, floor) {
     try {
-        await sendMore(page, live)
+        await sendMore(page, live, floor)
     } catch (e) {
         post('log', { level: 'error', message: `read aloud: ${e}` })
         if (live()) send('readAloudEnd')
@@ -716,5 +772,5 @@ function batchProbe(calls = 8) {
 }
 const batchProbeResult = () => probeAnswer
 
-export const readAloud = { start, more, mark, word, picture, pictures, stop, hold, parseBlock, preview, sentences, probeStart,
+export const readAloud = { start, noteSelection, more, mark, word, picture, pictures, stop, hold, parseBlock, preview, sentences, probeStart,
     batchProbe, batchProbeResult }

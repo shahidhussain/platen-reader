@@ -198,6 +198,17 @@ final class ReadAloudStarter {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
     }
 
+    /// Read Aloud from Here, from the menu over a selection: reading starts
+    /// (or starts again, if it was going) from the sentence the selection
+    /// begins in, with the same first-time questions as the speaker.
+    func startFromSelection() {
+        guard let source, source.canReadAloud else { return }
+        handMoveRestart?.cancel()
+        source.noteReadAloudSelection()
+        log.info("read aloud: from the selection")
+        begin(fromSelection: true)
+    }
+
     private func restartHere() {
         guard let source, state.readAloud != .off else { return }
         let wasPaused = state.readAloud == .paused
@@ -206,7 +217,9 @@ final class ReadAloudStarter {
         if !wasPaused { begin() }
     }
 
-    private func begin() {
+    /// `fromSelection`: from the selection noted for Read Aloud from Here,
+    /// rather than the page's top.
+    private func begin(fromSelection: Bool = false) {
         guard let source, source.canReadAloud else { return }
         let language = source.readAloudLanguage
         let kind = SpeechEngineChooser.choose(language: language, choice: settings.choice,
@@ -214,11 +227,13 @@ final class ReadAloudStarter {
                                               kokoroInstalled: KokoroVoice.isInstalled)
         switch kind {
         case .apple(let language):
-            noteIfOnlyStandardVoice(for: language) { [weak self] in self?.startReading(with: self?.appleEngine()) }
+            noteIfOnlyStandardVoice(for: language) { [weak self] in
+                self?.startReading(with: self?.appleEngine(), fromSelection: fromSelection)
+            }
         case .kokoro:
-            startReading(with: naturalEngine() ?? appleEngine())
+            startReading(with: naturalEngine() ?? appleEngine(), fromSelection: fromSelection)
         case .askFirst(let language):
-            askForVoice(language: language)
+            askForVoice(language: language, fromSelection: fromSelection)
         }
     }
 
@@ -237,7 +252,7 @@ final class ReadAloudStarter {
         return engine
     }
 
-    private func startReading(with engine: SpeechEngine?) {
+    private func startReading(with engine: SpeechEngine?, fromSelection: Bool = false) {
         guard let engine, let source, let host else { return }
         host.readAloudAudioBegin(controls: ReadAloudControls(
             play: { [weak self] in self?.resume() },
@@ -245,7 +260,7 @@ final class ReadAloudStarter {
             skip: { [weak self] delta in self?.source?.skipReadAloud(by: delta) },
             stop: { [weak self] in self?.source?.stopReadAloud() }))
         watchReading()
-        source.startReadAloud(engine: engine)
+        source.startReadAloud(engine: engine, fromSelection: fromSelection)
         if state.sleepTimer != nil { applySleepTimer() }
         let voice = engine is AppleSpeechEngine ? "Apple voice" : "natural voice"
         log.info("read aloud: started (\(source.readAloudLanguage, privacy: .public), \(voice, privacy: .public))")
@@ -289,7 +304,7 @@ final class ReadAloudStarter {
 
     /// Which voice for English books: Apple's, or download the natural one.
     /// The answer is remembered (Settings › Read Aloud can change it).
-    private func askForVoice(language: String) {
+    private func askForVoice(language: String, fromSelection: Bool) {
         let voices = AppleSpeechEngine.installedVoices()
         let size = KokoroVoice.downloadSize.formatted(.measurement(width: .abbreviated, usage: .asProvided))
         var message = String(localized: "Choose a voice for English books. You can change it later in Settings › Read Aloud.")
@@ -300,14 +315,14 @@ final class ReadAloudStarter {
         host?.readAloudAsk(message: message, buttons: [
             ReadAloudPromptButton(title: String(localized: "Read with Apple Voice")) { [weak self] in
                 ReadAloudSettings.shared.choice = .apple
-                self?.startReading(with: self?.appleEngine())
+                self?.startReading(with: self?.appleEngine(), fromSelection: fromSelection)
             },
             ReadAloudPromptButton(title: String(localized: "Download Better Voice (about \(size))")) { [weak self] in
                 ReadAloudSettings.shared.choice = .kokoro
                 if KokoroVoice.isInstalled {
-                    self?.startReading(with: self?.naturalEngine())
+                    self?.startReading(with: self?.naturalEngine(), fromSelection: fromSelection)
                 } else {
-                    self?.downloadNaturalVoice()
+                    self?.downloadNaturalVoice(fromSelection: fromSelection)
                 }
             },
         ], cancellable: true)
@@ -344,10 +359,10 @@ final class ReadAloudStarter {
 
     /// Downloads the natural voice, showing its progress with Cancel, then
     /// starts reading with it (or with Apple's voice if it did not come).
-    func downloadNaturalVoice() {
+    func downloadNaturalVoice(fromSelection: Bool = false) {
         host?.readAloudDownloadVoice { [weak self] installed in
             guard let self else { return }
-            self.startReading(with: installed ? self.naturalEngine() : self.appleEngine())
+            self.startReading(with: installed ? self.naturalEngine() : self.appleEngine(), fromSelection: fromSelection)
         }
     }
 }

@@ -50,6 +50,13 @@ extension ReaderViewController {
                 note.target = self
                 items += [.separator(), highlight, note]
             }
+            // Reading aloud from the sentence the selection begins in.
+            if readAloudSource?.canReadAloud == true {
+                let readAloud = NSMenuItem(title: String(localized: "Read Aloud from Here"),
+                                           action: #selector(readAloudFromSelection(_:)), keyEquivalent: "")
+                readAloud.target = self
+                items += [.separator(), readAloud]
+            }
         } else {
             let mark = NSMenuItem(title: state.isPageBookmarked ? String(localized: "Remove Bookmark") : String(localized: "Bookmark This Page"),
                                   action: #selector(toggleBookmark(_:)), keyEquivalent: "")

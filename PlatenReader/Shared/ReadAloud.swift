@@ -63,8 +63,14 @@ protocol ReadAloudSource: AnyObject {
     var canReadAloud: Bool { get }
     /// The language to read in.
     var readAloudLanguage: String { get }
-    /// Starts reading from the first sentence on the page on screen.
-    func startReadAloud(engine: SpeechEngine)
+    /// Starts reading from the first sentence on the page on screen, or,
+    /// `fromSelection`, from the sentence the selection noted by
+    /// `noteReadAloudSelection` begins in.
+    func startReadAloud(engine: SpeechEngine, fromSelection: Bool)
+    /// Read Aloud from Here was chosen: keeps where the selection begins
+    /// (and takes the selection away), for `startReadAloud`. Kept now, as a
+    /// question about the voice may come before reading starts.
+    func noteReadAloudSelection()
     func pauseReadAloud()
     func resumeReadAloud()
     func stopReadAloud()

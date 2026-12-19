@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 /// The menu over a text selection in a book (iOS), beside the system's own
 /// Copy, Look Up, Translate and Share: Copy with Citation and Search Book
-/// for "…", as the Mac has them (plan, phase 5). The selection itself, its
+/// for "…", as the Mac has them (plan, phase 5), and Read Aloud from Here. The selection itself, its
 /// chapter and page come from the shell (`ReaderState.selection`); the
 /// citation's wording is shared with the Mac (`Citation`).
 extension ReaderViewController {
@@ -32,6 +32,13 @@ extension ReaderViewController {
                 self?.session.highlightSelection(withNote: true)
             }
             children = [highlight, note] + children
+        }
+        // Reading aloud from the sentence the selection begins in.
+        if offersReadAloudFromSelection {
+            children.append(UIAction(title: String(localized: "Read Aloud from Here"),
+                                     image: UIImage(systemName: "speaker.wave.2")) { [weak self] _ in
+                self?.readAloudFromSelection()
+            })
         }
         // No Share of our own: iOS puts its Share… in this menu already, and
         // two would be confusing.
