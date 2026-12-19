@@ -21,14 +21,14 @@ PRODUCT_MODULE_NAME = PlatenReader
 // third number goes up by one with every change made (each request's
 // commit), so a build on a test device can be matched to it; gaps between
 // the versions that reach the App Store are fine.
-MARKETING_VERSION = 1.0.65
+MARKETING_VERSION = 1.0.66
 // The build number. Every upload to App Store Connect needs a higher one
 // than the last upload for that platform. Xcode's "Manage Version and Build
 // Number" option did not raise it for the Mac (an upload of build 1 was
 // refused after build 300), so it is set by hand here: raise it before each
 // upload, Mac or iOS, whether from Xcode (Product > Archive) or from
 // scripts/archive-mac-app-store.sh, which uses this same number.
-CURRENT_PROJECT_VERSION = 400
+CURRENT_PROJECT_VERSION = 401
 
 // The minimum systems from the spec's "Decisions made".
 MACOSX_DEPLOYMENT_TARGET = 14.0
