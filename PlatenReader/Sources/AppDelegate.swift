@@ -21,6 +21,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Start WebKit's content process now, so the first open does not pay
         // for it (spec: "Warm the WebKit content process at launch").
         WebViewWarmer.warm()
+        // The open fonts that come with the app, for Settings' preview.
+        BundledFonts.registerForPreviews()
         installCloseShortcut()
         // What the reader's other devices call this Mac when offering its
         // reading place ("Continue from Studio Mac at 62%?"; PositionSync):

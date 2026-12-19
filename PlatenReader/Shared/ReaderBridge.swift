@@ -107,6 +107,9 @@ struct WebSettings: Equatable {
             "lineHeight": lineHeight,
             "lineWidth": lineWidth.rawValue,
             "fontFamily": fontFamily,
+            // The @font-face rules for a font that comes with the app (none
+            // for a system font).
+            "fontFaces": BundledFonts.fontFaceCSS(for: fontFamily),
             "hyphenate": hyphenate,
             "justify": justify,
             "theme": [

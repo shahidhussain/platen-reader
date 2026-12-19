@@ -31,9 +31,22 @@ const maxGrowth = 1.2
 // (`applyLayout`). Everything that sets the size uses this.
 const shownFontSize = () => reader.shownFontSize ?? reader.settings?.fontSize ?? 16
 
+// A font that comes with the app (BundledFonts.swift) is declared in the
+// shell's own document too, for what it draws itself (a footnote's popup).
+function shellFontFaces(s) {
+    let style = document.getElementById('platen-font-faces')
+    if (!style) {
+        style = document.createElement('style')
+        style.id = 'platen-font-faces'
+        document.head.append(style)
+    }
+    if (style.textContent !== (s.fontFaces ?? '')) style.textContent = s.fontFaces ?? ''
+}
+
 const bookCSS = s => `
     /* platen-styles (reader.js skips this sheet when rescaling font sizes) */
     @namespace epub "http://www.idpf.org/2007/ops";
+    ${s.fontFaces ?? ''}
     html {
         color-scheme: ${s.theme.dark ? 'dark' : 'light'};
         font-size: ${shownFontSize()}px !important;
@@ -188,6 +201,7 @@ const applyLayout = () => {
         : reader.settings.flow === 'scrolled' ? '44px' : `${pageMargin(reader.settings)}px`)
     r.setAttribute('gap', `${(gap * 100).toFixed(2)}%`)
     r.setStyles?.(bookCSS(reader.settings))
+    shellFontFaces(reader.settings)
     // Each chapter's root, adjusted so its body text is the size chosen
     // (bookfixes.js), follows a change of size.
     // So do justified paragraphs, with Justify Text.

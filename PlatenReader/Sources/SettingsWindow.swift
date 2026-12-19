@@ -132,11 +132,22 @@ private struct TextPreview: NSViewRepresentable {
         return view
     }
 
+    /// The chosen font at `size`: by its name, else as a family (the fonts
+    /// that come with the app are known by family; they are registered at
+    /// launch, BundledFonts), else the default.
+    static func previewFont(_ name: String, size: CGFloat) -> NSFont {
+        let fallback = NSFont(name: "Iowan Old Style", size: size) ?? .systemFont(ofSize: size)
+        guard !name.isEmpty else { return fallback }
+        if let named = NSFont(name: name, size: size) { return named }
+        let family = NSFontDescriptor(fontAttributes: [.family: name])
+        if let found = NSFont(descriptor: family, size: size), found.familyName == name { return found }
+        return fallback
+    }
+
     func updateNSView(_ view: NSTextView, context: Context) {
         let theme = settings.theme(systemIsDark: colorScheme == .dark)
         let size = settings.fontSize
-        let font = settings.fontFamily.isEmpty ? NSFont(name: "Iowan Old Style", size: size) ?? .systemFont(ofSize: size)
-            : NSFont(name: settings.fontFamily, size: size) ?? NSFont(name: "Iowan Old Style", size: size) ?? .systemFont(ofSize: size)
+        let font = Self.previewFont(settings.fontFamily, size: size)
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = settings.justify ? .justified : .natural
         paragraph.hyphenationFactor = settings.hyphenate ? 1 : 0

@@ -164,8 +164,14 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
 final class ReaderSettings: ObservableObject {
     static let shared = ReaderSettings()
 
-    /// About 12 steps, per the spec.
-    static let fontSizes: [Double] = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 27, 30]
+    /// The text sizes, in steps. Up to 30 for a laptop or a phone, then on
+    /// to 60 for a large iPad read at arm's length, and for readers who use
+    /// the largest accessibility text sizes (iOS starts from their Dynamic
+    /// Type size, which reaches about 53; a reader asked, 19 Dec 2026).
+    /// The settings keep a step's place in this list, so new steps only ever
+    /// go at the end.
+    static let fontSizes: [Double] = [12, 13, 14, 15, 16, 17, 18, 20, 22, 24, 27, 30,
+                                      33, 36, 40, 44, 48, 54, 60]
 
     /// The size text starts at until the reader picks one. 18 suits a Retina
     /// laptop (the Mac has no system text-size setting to follow); the iOS
@@ -178,10 +184,12 @@ final class ReaderSettings: ObservableObject {
     }
     /// 0 means "publisher default".
     static let lineHeights: [Double] = [0, 1.2, 1.35, 1.5, 1.65, 1.8, 2.0]
-    /// "" means "publisher default". The curated list; any installed font can
-    /// also be typed in Settings later.
+    /// "" means "publisher default". The curated list: the system's fonts,
+    /// then the open fonts that come with the app for readers who find them
+    /// easier (`BundledFonts`). Any installed font can also be typed in
+    /// Settings later.
     static let curatedFonts = ["", "Iowan Old Style", "Georgia", "Palatino", "Charter", "New York",
-                               "Baskerville", "Avenir Next", "Helvetica Neue"]
+                               "Baskerville", "Avenir Next", "Helvetica Neue"] + BundledFonts.names
 
     private let defaults = AppDefaults.store
 
