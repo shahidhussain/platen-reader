@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The third-party components Platen uses, with their copyright notices and
-/// licence texts, as their licences (Apache, MIT, BSD) require.
+/// licence texts, as their licences (Apache, MIT, BSD, the SIL Open Font
+/// License) require.
 ///
 /// Read from Acknowledgements.json, which is bundled in both apps and made,
 /// with THIRD_PARTY_LICENSES.md, by scripts/make-acknowledgements.py from

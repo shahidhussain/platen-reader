@@ -120,6 +120,36 @@
       "included": "In the natural-voice pack (cmudict.dict), downloaded only when the reader asks; pronounces words the Misaki lexicons lack.",
       "shipped": "voice",
       "text": "BSD-2-Clause-cmudict.txt"
+    },
+    {
+      "name": "Atkinson Hyperlegible",
+      "version": "1.393, commit 1cb3116 (30 Apr 2021)",
+      "licence": "OFL-1.1",
+      "notice": "Copyright 2020 Braille Institute of America, Inc.",
+      "source": "https://github.com/googlefonts/atkinson-hyperlegible",
+      "included": "Four font files (WOFF2, unchanged) in PlatenReader/Web/fonts, bundled in both apps; a reading font the reader can choose.",
+      "shipped": "app",
+      "text": "OFL-AtkinsonHyperlegible.txt"
+    },
+    {
+      "name": "Atkinson Hyperlegible Next",
+      "version": "commit 7925f50 (21 Feb 2025)",
+      "licence": "OFL-1.1",
+      "notice": "Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors",
+      "source": "https://github.com/googlefonts/atkinson-hyperlegible-next",
+      "included": "Two variable font files (WOFF2, unchanged) in PlatenReader/Web/fonts, bundled in both apps; a reading font the reader can choose.",
+      "shipped": "app",
+      "text": "OFL-AtkinsonHyperlegibleNext.txt"
+    },
+    {
+      "name": "OpenDyslexic",
+      "version": "commit 1824da5 (11 Aug 2025)",
+      "licence": "OFL-1.1",
+      "notice": "Copyright (c) 2019-07-29, Abbie Gonzalez, with Reserved Font Name OpenDyslexic. Copyright (c) 12/2012 - 2019",
+      "source": "https://github.com/antijingoist/opendyslexic",
+      "included": "Four font files (WOFF2, unchanged, as the reserved name requires) in PlatenReader/Web/fonts, bundled in both apps; a reading font the reader can choose.",
+      "shipped": "app",
+      "text": "OFL-OpenDyslexic.txt"
     }
   ],
   "notes": [

@@ -217,8 +217,8 @@ The publisher's design is the default (but for line spacing, 1.5 unless the read
 
 | Control | Default | Range |
 | --- | --- | --- |
-| Font | Publisher default | Publisher default, or an override from a short curated list plus any installed system font |
-| Text size | A sensible default for the display (around 18 pt equivalent on a Retina laptop) | Stepped, about 12 steps; ⌘+ / ⌘− |
+| Font | Publisher default | Publisher default, or an override from a short curated list plus any installed system font. The list includes three open fonts bundled with the app for readers who find them easier to read: Atkinson Hyperlegible, Atkinson Hyperlegible Next and OpenDyslexic (SIL Open Font License; added 19 Dec 2026 at a reader's request; `Shared/BundledFonts.swift`) |
+| Text size | A sensible default for the display (around 18 pt equivalent on a Retina laptop) | Stepped, 12 to 60 in 19 steps; ⌘+ / ⌘−. It used to stop at 30. The larger steps (19 Dec 2026, at a reader's request) are for a large iPad read at arm's length, and for the largest accessibility text sizes, which iOS starts from |
 | Line spacing | 1.5 | Publisher, then 1.2 to 2.0 in steps. 1.5 rather than the publisher's (23 Nov 2026): most books leave it to the reading app, and their "normal" (about 1.2) is tight on a screen |
 | Line width | Medium (about 66 characters) | Narrow, medium, wide (about 55, 66, 80 characters) |
 
