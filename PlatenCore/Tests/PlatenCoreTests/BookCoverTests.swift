@@ -170,11 +170,12 @@ final class BookCoverTests: XCTestCase {
 
     // MARK: PDF
 
-    private func pdfData(width: CGFloat, height: CGFloat, title: String? = nil) -> Data {
+    private func pdfData(width: CGFloat, height: CGFloat, title: String? = nil, author: String? = nil) -> Data {
         let data = NSMutableData()
         var box = CGRect(x: 0, y: 0, width: width, height: height)
         var info: [CFString: Any] = [:]
         if let title { info[kCGPDFContextTitle] = title }
+        if let author { info[kCGPDFContextAuthor] = author }
         let context = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, info as CFDictionary)!
         context.beginPDFPage(nil)
         context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
@@ -187,9 +188,10 @@ final class BookCoverTests: XCTestCase {
     }
 
     func testPDFFirstPage() throws {
-        let data = pdfData(width: 400, height: 600, title: "A Report")
+        let data = pdfData(width: 400, height: 600, title: "A Report", author: "Lee, Ann")
         let result = BookCover.pdf(provider: CGDataProvider(data: data as CFData)!, maxPixelSize: 300)
         XCTAssertEqual(result.info.title, "A Report")
+        XCTAssertEqual(result.info.authors, ["Lee, Ann"]) // a comma is part of one name
         let picture = try image(result.jpeg)
         XCTAssertEqual(picture.height, 300)
         XCTAssertEqual(picture.width, 200)
@@ -202,6 +204,7 @@ final class BookCoverTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: url) }
         let result = BookCover.extract(from: url, maxPixelSize: 120)
         XCTAssertNil(result.info.title)
+        XCTAssertEqual(result.info.authors, [])
         let picture = try image(result.jpeg)
         XCTAssertEqual(picture.width, 120)
         XCTAssertEqual(picture.height, 80)
@@ -221,8 +224,8 @@ final class BookCoverTests: XCTestCase {
         XCTAssertEqual(BookCover.info(from: epub), BookCoverInfo(title: "Test Book", authors: ["Ada Author"]))
 
         let pdf = folder.appendingPathComponent("report.pdf")
-        try pdfData(width: 400, height: 600, title: "A Report").write(to: pdf)
-        XCTAssertEqual(BookCover.info(from: pdf).title, "A Report")
+        try pdfData(width: 400, height: 600, title: "A Report", author: "Ann Lee; Bo Ma ;").write(to: pdf)
+        XCTAssertEqual(BookCover.info(from: pdf), BookCoverInfo(title: "A Report", authors: ["Ann Lee", "Bo Ma"]))
 
         let text = folder.appendingPathComponent("notes.txt")
         try Data("just some text".utf8).write(to: text)
