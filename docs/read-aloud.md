@@ -586,6 +586,22 @@ is stored. (`ReadAloudSleepTimer`, `ReadAloudController.setSleep`,
 To be heard on a device: that the pause falls cleanly between sentences
 with both voices.
 
+## Read Aloud from Here (19 Dec 2026)
+
+Select some words, then choose Read Aloud from Here: on the Mac, from the
+right-click menu; on iOS, from the menu over the selection. It works in books
+and PDFs. Reading starts with the sentence the selection begins in, read
+whole. In a book, if that sentence began on the page before, reading starts
+at the top of the page showing, as it does from the speaker. If reading is
+already going, it starts again from there. The first-time voice question
+comes first, just as with the speaker. Where the selection begins is kept
+when the item is chosen, and the selection is cleared so the underline can
+show: `noteReadAloudSelection` (`readaloud.js` `noteSelection`;
+`PDFReadAloud.start(of:in:)`), then `ReadAloudStarter.startFromSelection`.
+In a PDF, the sentence is read whole even when it began on the page before.
+
+To check on screen: both menus, in a book and in a PDF.
+
 ## Still to do
 
 - Reading at the lock screen on a device (the Simulator cannot lock).

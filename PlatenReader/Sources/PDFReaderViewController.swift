@@ -128,8 +128,8 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
             self.handleClick(zone: ClickZone(x: point.x, width: self.pdfView.bounds.width))
         }
         // The right-click menu: PDFKit's own (Copy, Look Up…), with
-        // Highlight and Add Note over a selection; a highlight's own menu
-        // when the click is on one.
+        // Highlight, Add Note and Read Aloud from Here over a selection; a
+        // highlight's own menu when the click is on one.
         pdfView.extraMenu = { [weak self] point, menu in
             guard let self, self.model != nil else { return menu }
             if let highlight = self.highlight(at: point) { return self.highlightMenu(for: highlight) }
@@ -139,9 +139,14 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
             highlight.target = self
             let note = NSMenuItem(title: String(localized: "Add Note…"), action: #selector(self.addNoteToSelection(_:)), keyEquivalent: "")
             note.target = self
+            let readAloud = NSMenuItem(title: String(localized: "Read Aloud from Here"),
+                                       action: #selector(self.readAloudFromSelection(_:)), keyEquivalent: "")
+            readAloud.target = self
             menu.insertItem(highlight, at: 0)
             menu.insertItem(note, at: 1)
             menu.insertItem(.separator(), at: 2)
+            menu.insertItem(readAloud, at: 3)
+            menu.insertItem(.separator(), at: 4)
             return menu
         }
         pdfView.keyHandler = { [weak self] event in self?.handleKey(event) ?? false }
@@ -932,6 +937,12 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands {
 extension PDFReaderViewController: PDFReadAloudHost {
     var readAloudStartPage: Int { visiblePages.first ?? currentIndex }
     var readAloudVisiblePages: [Int] { visiblePages }
+    /// Read Aloud from Here: where the selection begins.
+    var readAloudSelectionStart: (page: Int, offset: Int)? {
+        guard let selection = highlightSelection, let document = pdfView.document else { return nil }
+        return PDFReadAloud.start(of: selection, in: document)
+    }
+    func readAloudClearSelection() { pdfView.clearSelection() }
 
     /// Turns to `index` when the voice reaches it, if it is not on screen.
     func readAloudShow(page index: Int) {

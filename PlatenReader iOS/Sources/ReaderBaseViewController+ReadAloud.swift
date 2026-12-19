@@ -7,6 +7,10 @@ import UIKit
 /// alerts, the download's sheet, and the lock screen (`ReadAloudAudio`).
 extension ReaderBaseViewController: ReadAloudHost {
     func toggleReadAloud() { readAloudStarter.toggle() }
+    /// Read Aloud from Here, in the menu over a selection (books and PDFs).
+    func readAloudFromSelection() { readAloudStarter.startFromSelection() }
+    /// Whether the menu over a selection offers Read Aloud from Here.
+    var offersReadAloudFromSelection: Bool { offersReadAloud && readAloudSource?.canReadAloud == true }
     func pageMovedByHand() { readAloudStarter.pageMovedByHand() }
     func downloadNaturalVoice() { readAloudStarter.downloadNaturalVoice() }
 

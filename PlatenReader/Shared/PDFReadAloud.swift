@@ -9,6 +9,11 @@ protocol PDFReadAloudHost: AnyObject {
     var readAloudStartPage: Int { get }
     /// Every page on screen (two side by side, or one).
     var readAloudVisiblePages: [Int] { get }
+    /// Where the selection begins (its page, and the offset in that page's
+    /// text), if text is selected; for Read Aloud from Here.
+    var readAloudSelectionStart: (page: Int, offset: Int)? { get }
+    /// Takes the selection away (reading from it underlines in its place).
+    func readAloudClearSelection()
     /// Shows `page`, if it is not on screen already.
     func readAloudShow(page: Int)
     /// Underlines these parts of the pages' text, in place of what was
@@ -44,6 +49,9 @@ final class PDFReadAloud: ReadAloudSource {
     /// Whether the page follows the voice; off once the reader moves the
     /// page themselves, until the next start (`holdReadAloudPage`).
     private var following = true
+    /// Where the selection began when Read Aloud from Here was chosen, until
+    /// reading starts from it.
+    private var selectionStart: (page: Int, offset: Int)?
     #if DEBUG
     /// Logs the first sentence of the next reading, for checks.
     private var logFirstSentence = false
@@ -69,7 +77,14 @@ final class PDFReadAloud: ReadAloudSource {
         return SpeechEngineChooser.language(book: nil, text: document.page(at: page)?.string)
     }
 
-    func startReadAloud(engine: SpeechEngine) {
+    func noteReadAloudSelection() {
+        selectionStart = host?.readAloudSelectionStart
+        host?.readAloudClearSelection()
+    }
+
+    func startReadAloud(engine: SpeechEngine, fromSelection: Bool) {
+        let picked = fromSelection ? selectionStart : nil
+        selectionStart = nil
         stopReadAloud()
         generation += 1
         following = true
@@ -99,11 +114,12 @@ final class PDFReadAloud: ReadAloudSource {
         self.controller = controller
         controller.start()
         state.readAloud = .starting
-        // From the sentence read last, if it begins on a page on screen
+        // From the sentence the selection begins in (Read Aloud from Here);
+        // else from the sentence read last, if it begins on a page on screen
         // (else the first page's top).
-        let resume = model?.readAloudPlace.flatMap(PDFReadAloud.place)
+        let resume = picked ?? model?.readAloudPlace.flatMap(PDFReadAloud.place)
             .flatMap { place in (host?.readAloudVisiblePages ?? []).contains(place.page) ? place : nil }
-        reader.begin(at: host?.readAloudStartPage ?? 0, resumeAt: resume, reopen: reopen)
+        reader.begin(at: picked?.page ?? host?.readAloudStartPage ?? 0, resumeAt: resume, reopen: reopen)
         readMore()
     }
 
@@ -169,6 +185,24 @@ final class PDFReadAloud: ReadAloudSource {
         let parts = text.split(separator: ":")
         guard parts.count == 2, let page = Int(parts[0]), let offset = Int(parts[1]), page >= 0, offset >= 0 else { return nil }
         return (page, offset)
+    }
+
+    /// Where a selection begins: its first page (in the document's order),
+    /// and the offset in that page's text, as the read-aloud text counts it
+    /// (`PDFPage.string`). Nil for an empty selection.
+    static func start(of selection: PDFSelection, in document: PDFDocument) -> (page: Int, offset: Int)? {
+        let first = selection.pages
+            .map { (page: $0, index: document.index(for: $0)) }
+            .filter { $0.index != NSNotFound }
+            .min { $0.index < $1.index }
+        guard let first else { return nil }
+        // The selection's first range on that page (several when it is made
+        // of lines in more than one column).
+        let ranges = (0..<selection.numberOfTextRanges(on: first.page))
+            .map { selection.range(at: $0, on: first.page) }
+            .filter { $0.location != NSNotFound }
+        guard let location = ranges.map(\.location).min() else { return nil }
+        return (first.index, location)
     }
 
     /// The page of a picture's mark ("p12": page index 12).

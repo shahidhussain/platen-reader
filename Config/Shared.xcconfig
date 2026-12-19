@@ -21,7 +21,7 @@ PRODUCT_MODULE_NAME = PlatenReader
 // third number goes up by one with every change made (each request's
 // commit), so a build on a test device can be matched to it; gaps between
 // the versions that reach the App Store are fine.
-MARKETING_VERSION = 1.0.66
+MARKETING_VERSION = 1.0.67
 // The build number. Every upload to App Store Connect needs a higher one
 // than the last upload for that platform. Xcode's "Manage Version and Build
 // Number" option did not raise it for the Mac (an upload of build 1 was

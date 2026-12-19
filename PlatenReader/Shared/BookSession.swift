@@ -629,9 +629,10 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
         SpeechEngineChooser.language(book: state.language, text: lastPageText)
     }
 
-    /// Starts reading aloud from the first sentence on the current page,
+    /// Starts reading aloud from the first sentence on the current page (or,
+    /// `fromSelection`, from the selection noted for Read Aloud from Here),
     /// with `engine`.
-    func startReadAloud(engine: SpeechEngine) {
+    func startReadAloud(engine: SpeechEngine, fromSelection: Bool) {
         stopReadAloud()
         #if DEBUG
         readAloudFirstBlock = true
@@ -654,10 +655,14 @@ final class BookSession: NSObject, ReaderCommands, HighlightCommands, ReadAloudS
         readAloud = controller
         controller.start()
         state.readAloud = .starting
-        // From the sentence read last, if it is on this page (else the
-        // page's first word).
-        call("readAloudStart", record?.readAloudPlace ?? "")
+        // From the selection's sentence; else from the sentence read last,
+        // if it is on this page (else the page's first word).
+        call("readAloudStart", record?.readAloudPlace ?? "", fromSelection)
     }
+
+    /// Read Aloud from Here: the shell keeps where the selection begins, and
+    /// takes the selection away (`readaloud.js`, `noteSelection`).
+    func noteReadAloudSelection() { call("readAloudNoteSelection") }
 
     /// The sentence being read, kept with the book's place.
     private func noteReadAloudPlace(_ cfi: String) {

@@ -367,6 +367,8 @@ class ReaderBaseViewController: NSViewController, NSMenuItemValidation {
     @objc func toggleReaderControls(_ sender: Any?) { chrome.toggle() }
     @objc func toggleReadAloud(_ sender: Any?) { readAloudStarter.toggle() }
     @objc func stopReadingAloud(_ sender: Any?) { readAloudStarter.stop() }
+    /// Read Aloud from Here, in the menu over a selection (books and PDFs).
+    @objc func readAloudFromSelection(_ sender: Any?) { readAloudStarter.startFromSelection() }
     @objc func setThemeFromMenu(_ sender: NSMenuItem) {
         if let choice = (sender.representedObject as? String).flatMap(AppearanceChoice.init) {
             settings.appearance = choice
@@ -417,6 +419,8 @@ class ReaderBaseViewController: NSViewController, NSMenuItemValidation {
             return ready && offersReadAloud && readAloudSource?.canReadAloud == true
         case #selector(stopReadingAloud(_:)):
             return state.readAloud != .off
+        case #selector(readAloudFromSelection(_:)):
+            return ready && offersReadAloud && readAloudSource?.canReadAloud == true
         default:
             return ready
         }

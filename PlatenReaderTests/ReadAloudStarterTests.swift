@@ -164,6 +164,38 @@ final class ReadAloudStarterTests: XCTestCase {
         withExtendedLifetime(starter) {}
     }
 
+    /// Read Aloud from Here notes the selection at once (a question about
+    /// the voice may come first, and the selection could be gone by then),
+    /// then starts reading from it.
+    func testReadAloudFromHereNotesTheSelectionThenStartsFromIt() {
+        ReadAloudSettings.shared.choice = .apple
+        let (state, source, host) = make()
+        AppDefaults.store.set(true, forKey: ReadAloudStarter.noteShownKey(AppleVoices.baseLanguage(source.readAloudLanguage)))
+        let starter = ReadAloudStarter(state: state, host: host)
+        starter.startFromSelection()
+        XCTAssertEqual(source.calls, ["note selection", "start from selection"])
+        // The speaker afterwards starts from the page, as ever.
+        source.calls.removeAll()
+        state.readAloud = .off
+        starter.toggle()
+        XCTAssertEqual(source.calls, ["start"])
+    }
+
+    /// When the first-time question comes first, the answer still reads
+    /// from the selection.
+    func testReadAloudFromHereAfterTheVoiceQuestion() throws {
+        try XCTSkipUnless(KokoroVoice.hasMemoryForIt, "the natural voice is not offered on this machine")
+        KokoroVoice.downloadAvailable = true
+        ReadAloudSettings.shared.choice = .undecided
+        let (state, source, host) = make()
+        AppDefaults.store.set(true, forKey: ReadAloudStarter.noteShownKey(AppleVoices.baseLanguage(source.readAloudLanguage)))
+        let starter = ReadAloudStarter(state: state, host: host)
+        starter.startFromSelection()
+        XCTAssertEqual(source.calls, ["note selection"])
+        host.questions.first?.buttons[0].action() // Apple's voice
+        XCTAssertEqual(source.calls, ["note selection", "start from selection"])
+    }
+
     private func make() -> (ReaderState, FakeSource, FakeHost) {
         let state = ReaderState()
         let source = FakeSource()
@@ -177,7 +209,8 @@ private final class FakeSource: ReadAloudSource {
     var calls: [String] = []
     var canReadAloud: Bool { true }
     var readAloudLanguage: String { "en-GB" }
-    func startReadAloud(engine: SpeechEngine) { calls.append("start") }
+    func startReadAloud(engine: SpeechEngine, fromSelection: Bool) { calls.append(fromSelection ? "start from selection" : "start") }
+    func noteReadAloudSelection() { calls.append("note selection") }
     func pauseReadAloud() { calls.append("pause") }
     func resumeReadAloud() { calls.append("resume") }
     func stopReadAloud() { calls.append("stop") }
