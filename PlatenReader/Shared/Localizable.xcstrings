@@ -110,6 +110,9 @@
     "Ambient light" : {
 
     },
+    "All Books" : {
+
+    },
     "Ambient Light" : {
 
     },
@@ -658,6 +661,9 @@
     "No Books of These Kinds" : {
 
     },
+    "No Books on This Device" : {
+
+    },
     "No Favourites" : {
 
     },
@@ -716,6 +722,12 @@
 
     },
     "On My Mac" : {
+
+    },
+    "On This Device" : {
+
+    },
+    "On This Mac" : {
 
     },
     "On this device" : {
@@ -1010,6 +1022,12 @@
     "Show All" : {
 
     },
+    "Show All Books" : {
+
+    },
+    "Show All Books or Only Those on This Device" : {
+
+    },
     "Show Contents" : {
 
     },
@@ -1170,6 +1188,12 @@
 
     },
     "To open a type of book in Platen Reader whenever you double-click one: select a book of that type in Finder, choose File › Get Info, choose Platen Reader under “Open with”, then click Change All." : {
+
+    },
+    "To read a book stored elsewhere without a connection, right-click its cover and choose Keep on This Mac." : {
+
+    },
+    "To read a book stored elsewhere without a connection, touch and hold its cover and choose Keep on This Device." : {
 
     },
     "Touch and hold a book’s cover, in a folder or in Recent Books, and choose Add to Favourites." : {
