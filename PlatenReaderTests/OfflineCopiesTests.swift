@@ -154,6 +154,29 @@ final class OfflineCopiesTests: XCTestCase {
         XCTAssertNotNil(copies.copyURL(forBookAt: keptItem.path), "still kept")
     }
 
+    /// Recent Books' On This Device filter: a book stored on the device
+    /// counts, one kept elsewhere only once its copy is made.
+    func testWhatCanBeReadOffline() async throws {
+        let recents = root.appendingPathComponent("recents")
+        let favourites = RecentList(kind: .favorites, directory: recents, limit: 1000)
+        let kept = RecentList(kind: .kept, directory: recents, limit: 1000)
+        let books = RecentList(kind: .books, directory: recents, limit: 1000)
+        // Books in "share" stand for ones kept elsewhere; "here" is the device.
+        let copies = OfflineCopies(list: favourites, kept: kept, directory: root.appendingPathComponent("offline"),
+                                   defaults: defaults, needsCopy: { $0.path.contains("/share/") })
+        let here = root.appendingPathComponent("here.epub")
+        try Data("here".utf8).write(to: here)
+        let local = try XCTUnwrap(books.opened(here))
+        XCTAssertTrue(copies.canBeReadOffline(local), "stored on the device")
+
+        let away = try book("Away.epub", "away")
+        let recent = try XCTUnwrap(books.opened(away))
+        XCTAssertFalse(copies.canBeReadOffline(recent), "kept elsewhere, with no copy")
+        _ = try XCTUnwrap(kept.opened(away))
+        copies.sync()
+        await waitFor("copied") { copies.canBeReadOffline(recent) }
+    }
+
     /// Recent Books does not drop a kept book for age.
     func testRecentBooksHoldsOnToKeptBooks() throws {
         let recents = root.appendingPathComponent("recents")
