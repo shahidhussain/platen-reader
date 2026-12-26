@@ -45,6 +45,12 @@ struct ReaderSettingsView: View {
                         Text("Hyphenate Text")
                         Text("Breaks long words at the ends of lines, so lines are more even and justified text has fewer wide gaps between words. Not used in books whose pages are laid out by the publisher.")
                     }
+                    // Moved here from the Aa menu (the reader asked, 26 Dec
+                    // 2026): it is set once, not while reading.
+                    Toggle(isOn: $settings.ambientLight) {
+                        Text("Ambient Light")
+                        Text("A soft glow of the page’s own colours around it, in books and PDFs. Not with the Black theme, or with a PDF’s colours inverted.")
+                    }
                 }
                 ReadAloudSettingsSection()
                 OfflineSettingsSection()

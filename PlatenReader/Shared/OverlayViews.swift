@@ -578,12 +578,8 @@ struct TypographyPopover: View {
             }
             LabeledContent("Appearance") { appearancePicker.labelsHidden() }
                 .popoverRow()
-            PopoverDivider()
-            // The glow of the page's own colours around it (books and PDFs;
-            // not in the Black theme, whose point is a black screen).
-            Toggle("Ambient Light", isOn: $settings.ambientLight)
-                .tint(.platenAccent)
-                .popoverRow()
+            // (Ambient Light is in Settings › Reading: set once, not while
+            // reading; the reader asked, 26 Dec 2026.)
             if state.isPDF {
                 PopoverDivider()
                 // White pages dark, for reading in the dark.
@@ -603,10 +599,8 @@ struct TypographyPopover: View {
                 lineSpacingPicker.disabled(state.isFixedLayout)
             }
             appearancePicker
-            // The glow of the page's own colours around it (books and PDFs,
-            // as on iOS; not in the Black theme, whose point is a black
-            // screen).
-            Toggle("Ambient Light", isOn: $settings.ambientLight)
+            // (Ambient Light is in Settings › Text, as Settings › Reading on
+            // iOS: set once, not while reading.)
             if state.isPDF {
                 // White pages dark, for reading in the dark (as on iOS).
                 Toggle("Invert Colours", isOn: $settings.invertPDF)

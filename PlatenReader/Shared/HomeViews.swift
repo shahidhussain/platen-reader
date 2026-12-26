@@ -223,17 +223,8 @@ struct BookShelfView: View {
                 }
             }
             // Whether each book can be reached, looked up again whenever the
-            // list changes or the app comes back.
-            .task(id: recents.items.map(\.id)) { await refresh() }
-            .onReceive(NotificationCenter.default.publisher(for: .platenAppReturned)) { _ in
-                Task { await refresh() }
-            }
-            // Offline, back online, or another network: books kept away
-            // from the device are checked again (reconnecting meanwhile).
-            .onReceive(NetworkStatus.shared.changed.debounce(for: .seconds(1), scheduler: RunLoop.main)) { _ in
-                recheckAway(recents.items, in: $reach)
-                Task { await refresh() }
-            }
+            // list changes, the app comes back or the connection changes.
+            .checksReach(recents.items, in: recents, into: $reach)
             .alert(Text("This book can’t be opened"), isPresented: Binding(
                 get: { cannotOpen != nil }, set: { if !$0 { cannotOpen = nil } }
             ), presenting: cannotOpen) { item in
@@ -357,32 +348,53 @@ struct BookShelfView: View {
             }
         }
     }
-
-    /// Checks each book can be reached, in the background (a network share
-    /// can be slow to answer). The covers load themselves (BookTile).
-    private func refresh() async {
-        await checkReach(recents.items, in: recents, into: $reach)
-    }
 }
 
 /// Checks each item at once, in the background, each with its own time
-/// limit: they show as being checked until they answer. An item that does
-/// not answer in time is not shown as unavailable (it may be iCloud's file
-/// service still waking): it stays as being checked and is asked again, up
-/// to three times in all, a few seconds apart; only a clear no greys it.
+/// limit. An item not checked before shows as being checked until it
+/// answers (as reconnecting after a moment). An item that does not answer in
+/// time is not shown as unavailable (it may be iCloud's file service still
+/// waking): it is asked again, up to three times in all, a few seconds
+/// apart; only a clear no, or no answer at all, greys it.
+///
+/// An item already checked keeps what it shows while it is checked again,
+/// and changes only if the answer does. When the app came back or the
+/// connection changed, every folder and book kept away from the device used
+/// to be shown as reconnecting again until it answered: on a connection
+/// that changes every few seconds (a tunnel coming and going, on another
+/// network), the whole list flipped to "Reconnecting…" and back over and
+/// over (the reader's diagnostics, 26 Dec 2026).
+///
+/// Run from `checksReach`, whose task is cancelled when a newer check
+/// starts: a cancelled check writes nothing more, so two checks of the same
+/// list never take turns overwriting each other's answers.
 @MainActor
 func checkReach(_ items: [RecentItem], in list: RecentList, into reach: Binding<[RecentItem.ID: Reach]>) async {
     for item in items where reach.wrappedValue[item.id] == nil { reach.wrappedValue[item.id] = .checking }
     // Those still not answered after a moment show as reconnecting.
-    Task {
+    let reconnecting = Task { @MainActor in
         try? await Task.sleep(for: .seconds(0.6))
+        guard !Task.isCancelled else { return }
         for item in items where reach.wrappedValue[item.id] == .checking { reach.wrappedValue[item.id] = .reconnecting }
     }
+    await withTaskCancellationHandler {
+        await checkEach(items, in: list, into: reach)
+    } onCancel: {
+        reconnecting.cancel()
+    }
+    reconnecting.cancel()
+}
+
+/// The checks themselves (see `checkReach`).
+@MainActor
+private func checkEach(_ items: [RecentItem], in list: RecentList, into reach: Binding<[RecentItem.ID: Reach]>) async {
     var pending = items
     var counts: [String: Int] = [:]
     let started = Date()
     for attempt in 1...3 where !pending.isEmpty {
         if attempt > 1 { try? await Task.sleep(for: .seconds(4)) }
+        // A newer check has started: its answers stand.
+        if Task.isCancelled { return }
         // Each check answers within its time limit (see reachability), so
         // this finishes even when a share does not answer.
         let silent: [RecentItem] = await withTaskGroup(of: RecentItem?.self) { group in
@@ -391,6 +403,7 @@ func checkReach(_ items: [RecentItem], in list: RecentList, into reach: Binding<
                     let answer = await list.reachability(of: item)
                     // Asked to check again meanwhile (another network):
                     // that check's answer stands.
+                    if Task.isCancelled { return nil }
                     if case .noAnswer = answer {
                         if attempt == 3 { reach.wrappedValue[item.id] = .unavailable }
                         return item
@@ -406,6 +419,7 @@ func checkReach(_ items: [RecentItem], in list: RecentList, into reach: Binding<
         counts["no answer \(attempt)"] = silent.count
         pending = silent
     }
+    if Task.isCancelled { return }
     // For the diagnostics file: how the checks went (no names).
     let states = items.map { reach.wrappedValue[$0.id] ?? .checking }
         .map { $0 == .reconnecting ? .checking : $0 }
@@ -415,12 +429,43 @@ func checkReach(_ items: [RecentItem], in list: RecentList, into reach: Binding<
     log.info("home: \(items.count) items checked in \(Int(Date().timeIntervalSince(started) * 1000)) ms: \(summary, privacy: .public)")
 }
 
-/// The connection changed (offline, back online, another network): items
-/// kept away from this device show as being checked again, rather than as
-/// they were on the old connection.
-@MainActor
-func recheckAway(_ items: [RecentItem], in reach: Binding<[RecentItem.ID: Reach]>) {
-    for item in items where item.storageKind != .device { reach.wrappedValue[item.id] = nil }
+/// What starts a check of a list: the items on it, and how many times the
+/// app has come back or the connection has changed.
+private struct ReachPass: Equatable {
+    var ids: [RecentItem.ID]
+    var pass: Int
+}
+
+/// Keeps a list's reach up to date (Home's folders, Favourites, Recent
+/// Books, and the Mac's sidebar): checked when the list changes, when the
+/// app comes back, and when the connection changes (offline, back online,
+/// another network). Each new check cancels the one before (`checkReach`).
+private struct ReachChecks: ViewModifier {
+    let items: [RecentItem]
+    let list: RecentList
+    @Binding var reach: [RecentItem.ID: Reach]
+    @State private var pass = 0
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: ReachPass(ids: items.map(\.id), pass: pass)) {
+                await checkReach(items, in: list, into: $reach)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .platenAppReturned)) { _ in pass += 1 }
+            // A connection that changes several times in a few seconds (a
+            // tunnel coming and going) is checked once it settles.
+            .onReceive(NetworkStatus.shared.changed.debounce(for: .seconds(2), scheduler: RunLoop.main)) { _ in
+                pass += 1
+            }
+    }
+}
+
+extension View {
+    /// Keeps `reach` up to date for `items` (see `ReachChecks`).
+    func checksReach(_ items: [RecentItem], in list: RecentList,
+                     into reach: Binding<[RecentItem.ID: Reach]>) -> some View {
+        modifier(ReachChecks(items: items, list: list, reach: reach))
+    }
 }
 
 // MARK: - Home: the reader's folders
@@ -543,17 +588,9 @@ struct RecentFoldersView: View {
                                quickLook: actions.quickLook)
                     .id(folder)
             }
-            .task(id: recents.items.map(\.id)) { await checkReach(recents.items, in: recents, into: $reach) }
-            .onReceive(NotificationCenter.default.publisher(for: .platenAppReturned)) { _ in
-                reach = [:]
-                Task { await checkReach(recents.items, in: recents, into: $reach) }
-            }
-            // Offline, back online, or another network: folders kept away
-            // from the device are checked again (reconnecting meanwhile).
-            .onReceive(NetworkStatus.shared.changed.debounce(for: .seconds(1), scheduler: RunLoop.main)) { _ in
-                recheckAway(recents.items, in: $reach)
-                Task { await checkReach(recents.items, in: recents, into: $reach) }
-            }
+            // Each folder checked in the background, and again when the app
+            // comes back or the connection changes.
+            .checksReach(recents.items, in: recents, into: $reach)
             .alert(Text("This folder can’t be opened"), isPresented: Binding(
                 get: { cannotOpen != nil }, set: { if !$0 { cannotOpen = nil } }
             ), presenting: cannotOpen) { item in

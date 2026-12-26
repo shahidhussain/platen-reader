@@ -82,6 +82,13 @@ private struct AppearanceSettingsView: View {
                 Text("Automatic matches macOS: Light in Light Mode, Dark in Dark Mode.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                // The glow of the page's own colours around it, in books and
+                // PDFs (moved here from the Text and Appearance popover, 26
+                // Dec 2026: it is set once, not while reading).
+                Toggle(isOn: $settings.ambientLight) {
+                    Text("Ambient light")
+                    Text("A soft glow of the page’s own colours around it. Not with the Black theme, or with a PDF’s colours inverted.")
+                }
             }
             Section("Layout") {
                 Picker("Layout", selection: $settings.defaultLayout) {
