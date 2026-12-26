@@ -281,14 +281,7 @@ private struct HomeSidebar: View {
         }
         // Each folder checked in the background, as in Home's list; one
         // out of reach is greyed.
-        .task(id: folders.items.map(\.id)) { await checkReach(folders.items, in: folders, into: $reach) }
-        .onReceive(NotificationCenter.default.publisher(for: .platenAppReturned)) { _ in
-            Task { await checkReach(folders.items, in: folders, into: $reach) }
-        }
-        .onReceive(NetworkStatus.shared.changed.debounce(for: .seconds(1), scheduler: RunLoop.main)) { _ in
-            recheckAway(folders.items, in: $reach)
-            Task { await checkReach(folders.items, in: folders, into: $reach) }
-        }
+        .checksReach(folders.items, in: folders, into: $reach)
         .alert(Text("This folder can’t be opened"), isPresented: Binding(
             get: { cannotOpen != nil }, set: { if !$0 { cannotOpen = nil } }
         ), presenting: cannotOpen) { item in

@@ -94,14 +94,7 @@ struct FavouritesStrip: View {
         }
         // As in the Favourites tab: each is checked, and again when the
         // app comes back or the connection changes.
-        .task(id: shown.map(\.id)) { await checkReach(shown, in: favourites, into: $reach) }
-        .onReceive(NotificationCenter.default.publisher(for: .platenAppReturned)) { _ in
-            Task { await checkReach(shown, in: favourites, into: $reach) }
-        }
-        .onReceive(NetworkStatus.shared.changed.debounce(for: .seconds(1), scheduler: RunLoop.main)) { _ in
-            recheckAway(shown, in: $reach)
-            Task { await checkReach(shown, in: favourites, into: $reach) }
-        }
+        .checksReach(shown, in: favourites, into: $reach)
         .alert(Text("This book can’t be opened"), isPresented: Binding(
             get: { cannotOpen != nil }, set: { if !$0 { cannotOpen = nil } }
         ), presenting: cannotOpen) { item in

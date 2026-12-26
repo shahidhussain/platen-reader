@@ -757,9 +757,14 @@ final class PDFReaderViewController: ReaderBaseViewController, ReaderCommands, U
             self?.refitSoon()
         }
         // Only the page curls (or the spread, in landscape), not the
-        // background around it; its back is paper, whatever the theme.
+        // background around it; its back is paper, whatever the theme. With
+        // Invert Colours the paper is inverted too: the curl's front is
+        // drawn inverted (drawPagesOnScreen), and a light back flashed white
+        // on every turn (the reader's report, 26 Dec 2026).
         pageTurner.curlRegion = { [weak self] in self?.pageRegion }
-        pageTurner.curlBackColour = { UIColor(white: 0.94, alpha: 1) }
+        pageTurner.curlBackColour = { [weak self] in
+            UIColor(white: self?.settings.invertPDF == true ? 0.06 : 0.94, alpha: 1)
+        }
         // In a spread, the curl turns one page about the spine, as in a book.
         // A wide page alone in landscape (a picture book's spread on one PDF
         // page) curls the same way, about its middle.
