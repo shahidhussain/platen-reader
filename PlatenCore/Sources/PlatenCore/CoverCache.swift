@@ -82,10 +82,18 @@ public final class CoverCache: @unchecked Sendable {
 
     /// The book's cover: from the cache, or made now and cached. Slow the
     /// first time (it reads the book), so call it off the main thread.
-    public func cover(for url: URL) -> Entry {
+    ///
+    /// Nil when the file could not be read at all (`Result.unreadable`):
+    /// nothing is cached then, so the next call tries again. A failed read
+    /// was once cached as a book without a cover, under a key (path, size,
+    /// date) that does not change when the file becomes readable, so a
+    /// book in iCloud read while iCloud was busy kept a plain cover for
+    /// good, whatever the reader did (reported 27 Dec 2026).
+    public func cover(for url: URL) -> Entry? {
         let key = Self.key(for: url)
         if let key, let entry = cached(key: key) { return entry }
         let result = BookCover.extract(from: url, maxPixelSize: maxPixelSize)
+        if result.unreadable { return nil }
         guard let key else { return Entry(info: result.info, imageURL: nil) }
         return store(result, key: key)
     }

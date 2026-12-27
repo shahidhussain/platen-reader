@@ -252,7 +252,7 @@ final class BookCoverTests: XCTestCase {
 
         let key = try XCTUnwrap(CoverCache.key(for: book))
         XCTAssertNil(cache.cached(key: key))
-        let made = cache.cover(for: book)
+        let made = try XCTUnwrap(cache.cover(for: book))
         XCTAssertEqual(made.info.title, "Test Book")
         let imageURL = try XCTUnwrap(made.imageURL)
         XCTAssertEqual(try image(Data(contentsOf: imageURL)).height, 90)
@@ -263,6 +263,36 @@ final class BookCoverTests: XCTestCase {
         // Editing the book (a new modification date) gives it a new key.
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: 60)], ofItemAtPath: book.path)
         XCTAssertNotEqual(CoverCache.key(for: book), key)
+    }
+
+    /// A file that cannot be read is not cached as a book without a cover:
+    /// it is tried again, and its cover is made once it can be read.
+    func testAnUnreadableBookIsNotCached() throws {
+        let folder = try temporaryFolder()
+        let book = folder.appendingPathComponent("book.epub")
+        try EPUBFixture.basic { zip in
+            zip.add("OEBPS/content.opf", EPUBFixture.opf(extraManifest: "<item id=\"c\" href=\"c.png\" media-type=\"image/png\" properties=\"cover-image\"/>"))
+            zip.add("OEBPS/c.png", png(width: 200, height: 300, red: 1))
+        }.build().write(to: book)
+        let cache = CoverCache(directory: folder.appendingPathComponent("Covers"), maxPixelSize: 90)
+        let key = try XCTUnwrap(CoverCache.key(for: book))
+
+        // Unreadable for now (as an iCloud file can be): no permission.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: book.path)
+        XCTAssertTrue(BookCover.extract(from: book, maxPixelSize: 90).unreadable)
+        XCTAssertNil(cache.cover(for: book))
+        XCTAssertNil(cache.cached(key: key), "nothing kept")
+
+        // Readable again: the cover is made.
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: book.path)
+        XCTAssertNotNil(try XCTUnwrap(cache.cover(for: book)).imageURL)
+
+        // A file read and found not to be a book is still remembered.
+        let junk = folder.appendingPathComponent("junk.epub")
+        try Data("not a zip".utf8).write(to: junk)
+        XCTAssertFalse(BookCover.extract(from: junk, maxPixelSize: 90).unreadable)
+        XCTAssertNotNil(cache.cover(for: junk))
+        XCTAssertNotNil(CoverCache.key(for: junk).flatMap(cache.cached(key:)))
     }
 
     func testCacheRemembersBooksWithoutAPicture() throws {
