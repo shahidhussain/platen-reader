@@ -126,6 +126,10 @@ struct BookShelfView: View {
     /// Counts each book's hearts (marked as a favourite), to start its
     /// heartbeat.
     @State private var heartbeats: [RecentItem.ID: Int] = [:]
+    /// Show only the books that can be read without a connection (the
+    /// filter button; the reader asked, 26 Dec 2026). Not saved: the shelf
+    /// opens showing everything, so no book seems to have gone missing.
+    @State private var onDeviceOnly = false
     private let room = RoomyGrid()
 
     init(shelf: Shelf, actions: HomeActions) {
@@ -150,12 +154,13 @@ struct BookShelfView: View {
             ScrollView {
                 LazyVGrid(columns: CoverColumns.items(options, roomy: room.isRoomy), alignment: .leading,
                           spacing: CoverColumns.spacing(options, roomy: room.isRoomy) + 6) {
-                    ForEach(recents.items) { item in
+                    ForEach(shown) { item in
                         Button { open(item) } label: {
                             BookTile(title: item.displayName, author: item.author, imageFile: recents.coverURL(for: item),
                                      badge: badge(for: item),
                                      isFavourite: shelf == .recent && isFavourite(item),
-                                     heartbeats: heartbeats[item.id, default: 0])
+                                     heartbeats: heartbeats[item.id, default: 0],
+                                     isOnDevice: offline.copyURL(for: item) != nil)
                         }
                         .buttonStyle(.plain)
                         #if os(macOS)
@@ -212,10 +217,45 @@ struct BookShelfView: View {
                             Text("Touch and hold a book’s cover, in a folder or in Recent Books, and choose Add to Favourites.")
                         }
                     }
+                } else if shown.isEmpty {
+                    // Filtered to this device, and none here.
+                    ContentUnavailableView {
+                        Label("No Books on This Device", systemImage: "arrow.down.circle")
+                    } description: {
+                        #if os(macOS)
+                        Text("To read a book stored elsewhere without a connection, right-click its cover and choose Keep on This Mac.")
+                        #else
+                        Text("To read a book stored elsewhere without a connection, touch and hold its cover and choose Keep on This Device.")
+                        #endif
+                    } actions: {
+                        Button("Show All Books") { onDeviceOnly = false }
+                    }
                 }
             }
             .navigationTitle(shelf == .recent ? "Recent Books" : "Favourites")
             .toolbar {
+                // All books, or only those that can be read without a
+                // connection: the same filter symbol as a folder's View
+                // Options, filled while it hides some.
+                if !recents.items.isEmpty {
+                    ToolbarItem(placement: .homeTrailing) {
+                        Menu {
+                            Picker("Show", selection: $onDeviceOnly) {
+                                Text("All Books").tag(false)
+                                #if os(macOS)
+                                Text("On This Mac").tag(true)
+                                #else
+                                Text("On This Device").tag(true)
+                                #endif
+                            }
+                            .pickerStyle(.inline)
+                        } label: {
+                            Label("Show", systemImage: onDeviceOnly ? "line.3.horizontal.decrease.circle.fill"
+                                                                    : "line.3.horizontal.decrease.circle")
+                        }
+                        .help("Show All Books or Only Those on This Device")
+                    }
+                }
                 if shelf == .recent {
                     ToolbarItem(placement: .homeTrailing) {
                         Button(action: actions.chooseBook) { Label("Open Book…", systemImage: "plus") }
@@ -242,6 +282,12 @@ struct BookShelfView: View {
                 }
             }
         }
+    }
+
+    /// The books shown: all of them, or (filtered) those that can be read
+    /// without a connection.
+    private var shown: [RecentItem] {
+        onDeviceOnly ? recents.items.filter(offline.canBeReadOffline) : recents.items
     }
 
     private func isFavourite(_ item: RecentItem) -> Bool {

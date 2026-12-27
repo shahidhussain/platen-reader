@@ -135,6 +135,8 @@ The copy is made when the book is marked as a favourite (or the next time its pl
 
 **One book, without making it a favourite (9 Dec 2026).** A recent book kept somewhere other than this device has Keep on This Device (the Mac: Keep on This Mac) in its cover's menu, in Recent Books and in a folder. It is copied in the same way to the same place (`offline/<recent id>/<file name>`), and the list of kept books is one more list beside Favourites (`kept.json`: bookmarks, names). Remove Copy from This Device deletes the copy; so does removing the book from Recent Books, and a kept book is never dropped from Recent Books for being old. The setting above covers these too: off deletes every copy. (`Shared/KeptBooks.swift`, `OfflineCopies`.)
 
+**Seeing what is on the device (26 Dec 2026).** A cover whose book has a copy here, kept or a copied favourite, has a small arrow in a filled circle at its foot (in folders, Recent Books, Favourites and Home), the mark Music and Podcasts give downloads. Recent Books and Favourites have a filter button: All Books, or On This Device, which shows the books that can be read without a connection (stored on the device, or with a copy here; `OfflineCopies.canBeReadOffline`). The filter is not saved, so the shelves always open showing everything.
+
 ## Diagnostics (iOS)
 
 At the reader's request (22 Nov 2026), the iOS app keeps a record of how it has been running, to share from Settings > Share Diagnostics… when reporting a problem:

@@ -135,6 +135,16 @@ final class OfflineCopies: ObservableObject {
         return nil
     }
 
+    /// Whether a book on a list (Recent Books, Favourites) can be read
+    /// without a connection: it is stored on this device, or a copy of it
+    /// is kept here (Keep on This Device, or a favourite copied by Settings
+    /// › Offline). For Recent Books' and Favourites' On This Device filter.
+    /// A book in iCloud Drive does not count even when downloaded, as the
+    /// system may take the download back to free space.
+    func canBeReadOffline(_ item: RecentItem) -> Bool {
+        !needsCopy(item) || copyURL(for: item) != nil
+    }
+
     /// What should have a copy now, each with the list it is on: the kept
     /// books, and (with the setting on) the favourites that are not also
     /// kept. Only those stored somewhere other than this device.
