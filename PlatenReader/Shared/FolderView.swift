@@ -30,6 +30,8 @@ struct FolderGridView: View {
     /// Favourites, for the heart on their covers and the long-press menu.
     @ObservedObject private var favourites = RecentList.favorites
     @ObservedObject private var kept = RecentList.kept
+    /// For the mark on covers whose book has a copy on this device.
+    @ObservedObject private var offline = OfflineCopies.shared
     /// Counts each book's hearts (marked as a favourite), to start its
     /// heartbeat.
     @State private var heartbeats: [URL: Int] = [:]
@@ -97,7 +99,8 @@ struct FolderGridView: View {
                                      caption: lines.0, subcaption: lines.1,
                                      titleOnTop: filter.coverLabel != .authorThenTitle || info?.authors.first == nil,
                                      isFavourite: favourites.contains(entry.url),
-                                     heartbeats: heartbeats[entry.url, default: 0])
+                                     heartbeats: heartbeats[entry.url, default: 0],
+                                     isOnDevice: offline.copyURL(forBookAt: entry.url.path) != nil)
                         }
                     }
                     .buttonStyle(.plain)
@@ -562,6 +565,13 @@ struct BookTile: View {
     var isFavourite = false
     /// Goes up when the book is marked as a favourite: the heart beats.
     var heartbeats = 0
+    /// A copy of the book is kept on this device (Keep on This Device, or a
+    /// favourite copied by Settings › Offline): a small mark at the foot of
+    /// the cover, so what can be read offline is seen at a glance (the
+    /// reader asked, 26 Dec 2026). The arrow in a filled circle is the mark
+    /// Music and Podcasts give what is downloaded. Not shown with another
+    /// mark (in iCloud, reconnecting), which says more at that moment.
+    var isOnDevice = false
     @State private var image: CGImage?
 
     var body: some View {
@@ -645,6 +655,15 @@ struct BookTile: View {
                 mark(Image(systemName: "icloud.and.arrow.down"))
             case .downloading, .reconnecting:
                 mark(ProgressView().tint(.white))
+            case nil where isOnDevice:
+                // Smaller than the marks above, which ask for attention: this
+                // one only tells.
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.footnote.weight(.semibold))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .black.opacity(0.55))
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
+                    .padding(5)
             case .unavailable, nil:
                 EmptyView()
             }
@@ -674,6 +693,7 @@ struct BookTile: View {
         var parts = [title]
         if let author { parts.append(author) }
         if isFavourite { parts.append(String(localized: "Favourite")) }
+        if isOnDevice, badge == nil { parts.append(String(localized: "On This Device")) }
         switch badge {
         case .inCloud: parts.append(String(localized: "In iCloud"))
         case .downloading: parts.append(String(localized: "Downloading"))

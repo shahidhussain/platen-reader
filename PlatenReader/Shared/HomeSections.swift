@@ -87,7 +87,7 @@ struct FavouritesStrip: View {
             ForEach(shown) { item in
                 Button { open(item) } label: {
                     BookTile(title: item.displayName, author: item.author, imageFile: favourites.coverURL(for: item),
-                             badge: badge(for: item))
+                             badge: badge(for: item), isOnDevice: offline.copyURL(for: item) != nil)
                 }
                 .buttonStyle(.plain)
             }
