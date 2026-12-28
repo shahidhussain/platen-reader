@@ -37,12 +37,24 @@ public enum BookCover {
         public var info: BookCoverInfo
         /// A JPEG no larger than the size asked for on its longest side.
         public var jpeg: Data?
+        /// The file could not be read at all (the coordinated read failed,
+        /// or the file would not open): nothing is known about the book,
+        /// not even whether it has a cover. Not the same as a book read
+        /// and found to have no cover, and not kept in the cover cache, so
+        /// it is tried again next time (`CoverCache.cover(for:)`).
+        public var unreadable = false
 
         /// Also made by the apps, for a picture from elsewhere (iCloud's
         /// stored thumbnail of a book not yet downloaded).
         public init(info: BookCoverInfo, jpeg: Data? = nil) {
             self.info = info
             self.jpeg = jpeg
+        }
+
+        static var unreadableFile: Result {
+            var result = Result(info: BookCoverInfo())
+            result.unreadable = true
+            return result
         }
     }
 
@@ -56,7 +68,9 @@ public enum BookCover {
     ///     would download them.
     public static func extract(from url: URL, maxPixelSize: Int, coordinated: Bool = true) -> Result {
         guard coordinated else { return extractUncoordinated(url: url, maxPixelSize: maxPixelSize) }
-        var result = Result(info: BookCoverInfo())
+        // Unreadable unless the coordinated read happens: when it fails
+        // (iCloud busy, the file still arriving), the block never runs.
+        var result = Result.unreadableFile
         var error: NSError?
         NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [.withoutChanges], error: &error) { readURL in
             result = extractUncoordinated(url: readURL, maxPixelSize: maxPixelSize)
@@ -73,10 +87,10 @@ public enum BookCover {
     }
 
     private static func extractUncoordinated(url: URL, maxPixelSize: Int) -> Result {
-        guard let source = try? FileByteSource(url: url) else { return Result(info: BookCoverInfo()) }
+        guard let source = try? FileByteSource(url: url) else { return .unreadableFile }
         if let head = try? source.read(offset: 0, length: 1024), PDFIdentity.looksLikePDF(head) {
             // Core Graphics reads the PDF itself, lazily, from the file.
-            guard let provider = CGDataProvider(url: url as CFURL) else { return Result(info: BookCoverInfo()) }
+            guard let provider = CGDataProvider(url: url as CFURL) else { return .unreadableFile }
             return pdf(provider: provider, maxPixelSize: maxPixelSize)
         }
         return extract(source: source, maxPixelSize: maxPixelSize)

@@ -502,6 +502,11 @@ final class FolderModel: NSObject, ObservableObject {
     /// (reported 26 Nov 2026). A read that hangs (a share gone away) lets
     /// the spinner go after 15 seconds; the listing still comes when it can.
     func refreshByReader() async {
+        // iCloud's pictures not found earlier are asked for again: one may
+        // have come since (as it does when the book's own device uploads
+        // it), and a request that timed out may answer now. (Only asked
+        // again otherwise when the folder is opened again.)
+        requestedCloud = requestedCloud.filter { covers[$0.key] != nil }
         await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
             let id = UUID()
             refreshWaiters[id] = done
@@ -568,6 +573,10 @@ final class FolderModel: NSObject, ObservableObject {
     private var makingCover = false
     /// The books whose covers have been begun, in order (for the tests).
     private(set) var coversBegun: [URL] = []
+    /// Books whose file could not be read when their cover was made: done,
+    /// for the progress bar, until they are tried again (else the bar would
+    /// stay up for a book that cannot be read).
+    @Published private var unreadable: Set<URL> = []
 
     /// The order the grid shows the books in now (the view says, whenever
     /// it changes): covers not yet begun are made in it.
@@ -617,10 +626,19 @@ final class FolderModel: NSObject, ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.makingCover = false
+                if made != nil || !active.isOn, self.unreadable.contains(url) { self.unreadable.remove(url) }
                 if let made, self.requested[url] != nil {
                     self.publishCover(made, for: url)
                 } else if made == nil {
-                    self.requested[url] = nil // skipped while away: asked again by start()
+                    // Skipped while away (asked again by start()), or the
+                    // file could not be read just now (iCloud busy, the file
+                    // still arriving): asked again at the next refresh, a
+                    // pull or a change in the folder. Nothing was cached.
+                    if active.isOn {
+                        log.info("folder: a cover could not be read; tried again at the next refresh")
+                        self.unreadable.insert(url)
+                    }
+                    self.requested[url] = nil
                 }
                 self.makeNextCover()
             }
@@ -785,7 +803,7 @@ final class FolderModel: NSObject, ObservableObject {
     /// bar while they are made (books in iCloud only have none yet).
     var coverProgress: (done: Int, total: Int) {
         let books = entries.filter { $0.kind == .book && $0.isDownloaded }
-        return (books.filter { covers[$0.url] != nil }.count, books.count)
+        return (books.filter { covers[$0.url] != nil || unreadable.contains($0.url) }.count, books.count)
     }
 
     /// A book in iCloud only was tapped: download it, then open it

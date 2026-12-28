@@ -256,7 +256,8 @@ final class RecentList: ObservableObject {
     func addBook(_ url: URL) -> RecentItem? {
         guard let item = opened(url) else { return nil }
         DispatchQueue.global(qos: .utility).async {
-            let entry = CoverCache.standard().cover(for: url)
+            // Unreadable just now: the list keeps its name only.
+            guard let entry = CoverCache.standard().cover(for: url) else { return }
             let jpeg = entry.imageURL.flatMap { try? Data(contentsOf: $0) }
             DispatchQueue.main.async { [weak self] in
                 self?.update(item.id, title: entry.info.title, author: entry.info.authors.first, cover: jpeg)
