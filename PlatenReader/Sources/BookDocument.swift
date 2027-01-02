@@ -11,6 +11,12 @@ import AppKit
 final class BookDocument: NSDocument {
     override class var autosavesInPlace: Bool { false }
 
+    /// Opened from outside Platen: Finder, the Dock or another app, rather
+    /// than from Home or the File menu. Closing such a book leaves no window
+    /// behind: whoever opened one file to look at it did not ask for Home
+    /// (GitHub issue 98; `ReaderWindowController.windowWillClose`).
+    var wasOpenedFromOutside = false
+
     // Opening should never block the main thread.
     override class func canConcurrentlyReadDocuments(ofType typeName: String) -> Bool { true }
 

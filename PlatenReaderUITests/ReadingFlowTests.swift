@@ -156,6 +156,22 @@ final class ReadingFlowTests: XCTestCase {
         clickWindow(atWidth: 0.02, until: "back on the first page") { $0 == first }
     }
 
+    /// A book opened from Finder (as these tests open it) leaves nothing
+    /// behind when it closes: Home stays away until asked for (GitHub
+    /// issue 98).
+    func testClosingABookOpenedFromFinderDoesNotBringUpHome() {
+        launch()
+        _ = pageText()
+        app.typeKey("w", modifierFlags: .command)
+        let book = app.windows.firstMatch
+        XCTAssertTrue(book.waitForNonExistence(timeout: 5), "The book's window did not close")
+        // Home used to follow 0.2 seconds after the window closed.
+        XCTAssertFalse(app.windows.firstMatch.waitForExistence(timeout: 2), "A window came up after the book closed")
+        XCTAssertNotEqual(app.state, .notRunning, "The app quit with its last window")
+        app.typeKey("h", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 5), "Window › Home did not open Home")
+    }
+
     func testTwoPagesShowMoreTextThanOne() {
         launch()
         _ = pageText()
