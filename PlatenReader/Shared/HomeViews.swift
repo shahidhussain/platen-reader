@@ -80,8 +80,9 @@ enum Reach: Equatable {
     /// Still being checked after a moment (`checkReach`): a share or cloud
     /// that is not answering straight away, perhaps coming back after the
     /// device went offline or changed networks. Shown as "Reconnecting…"
-    /// with a spinner (the reader asked, 25 Nov 2026); a quick answer, as
-    /// from a folder on the device, never shows it.
+    /// with a spinner (the reader asked, 25 Nov 2026); a quick answer never
+    /// shows it. Never used for the device's own storage or iCloud Drive,
+    /// which need no connection to answer (`StorageKind.answersLocally`).
     case reconnecting
     /// Being checked, quickly or not.
     var isChecking: Bool { self == .checking || self == .reconnecting }
@@ -96,6 +97,21 @@ extension Reach {
         case .inCloud: self = .inCloud
         case .no, .noAnswer: self = .unavailable
         }
+    }
+
+    /// What an item shows after a check, having shown `before`. No answer
+    /// in time means a share is out of reach, but for the device's own
+    /// storage and iCloud Drive only that the system is busy (iOS's file
+    /// service can stall for a while after a change of network): those keep
+    /// what they showed.
+    static func after(_ answer: RecentList.Reached, storage: StorageKind, before: Reach?) -> Reach? {
+        if case .noAnswer = answer, storage.answersLocally { return before }
+        return Reach(answer)
+    }
+
+    /// What an item shows while the reader waits for it to be tried again.
+    static func whileAsking(_ storage: StorageKind) -> Reach {
+        storage.answersLocally ? .checking : .reconnecting
     }
 }
 
@@ -269,8 +285,8 @@ struct BookShelfView: View {
                 get: { cannotOpen != nil }, set: { if !$0 { cannotOpen = nil } }
             ), presenting: cannotOpen) { item in
                 Button("Try Again") {
-                    reach[item.id] = .reconnecting
-                    Task { await checkThenOpen(item, sayIfNot: false) }
+                    reach[item.id] = .whileAsking(item.storageKind)
+                    Task { await checkThenOpen(item, sayIfNot: item.storageKind.answersLocally) }
                 }
                 Button(removeLabel, role: .destructive) { remove(item) }
                 Button("OK", role: .cancel) {}
@@ -330,9 +346,10 @@ struct BookShelfView: View {
         // Reconnecting: the copy kept on this device, if there is one, at
         // once; otherwise it opens if the check comes back in time, and if
         // not it is greyed, without a message (it said it was reconnecting).
+        // A book on the device or in iCloud never says so, so it gets one.
         if known?.isChecking == true, let copy = offline.copyURL(forBookAt: item.path) { return actions.openBook(copy) }
         opening = item.id
-        Task { await checkThenOpen(item, sayIfNot: known == .available) }
+        Task { await checkThenOpen(item, sayIfNot: known == .available || item.storageKind.answersLocally) }
     }
 
     /// Checks the book (a share may have gone), then opens it, or its copy
@@ -359,7 +376,7 @@ struct BookShelfView: View {
             gaveUp.cancel()
             guard opening == item.id else {
                 // The copy has opened already: the answer only updates the badge.
-                reach[item.id] = Reach(answer)
+                reach[item.id] = .after(answer, storage: item.storageKind, before: reach[item.id])
                 return
             }
             finishOpening(item, answer: answer, sayIfNot: sayIfNot)
@@ -377,7 +394,7 @@ struct BookShelfView: View {
     /// says it cannot be opened.
     private func finishOpening(_ item: RecentItem, answer: RecentList.Reached, sayIfNot: Bool) {
         opening = nil
-        reach[item.id] = Reach(answer)
+        reach[item.id] = .after(answer, storage: item.storageKind, before: reach[item.id])
         switch answer {
         case .yes(let url):
             actions.openBook(url)
@@ -403,6 +420,9 @@ struct BookShelfView: View {
 /// waking): it is asked again, up to three times in all, a few seconds
 /// apart; only a clear no, or no answer at all, greys it.
 ///
+/// An item on the device or in iCloud Drive looks ready from the start: it
+/// never shows as reconnecting, and only a clear no greys it (`Reach.after`).
+///
 /// An item already checked keeps what it shows while it is checked again,
 /// and changes only if the answer does. When the app came back or the
 /// connection changed, every folder and book kept away from the device used
@@ -421,7 +441,9 @@ func checkReach(_ items: [RecentItem], in list: RecentList, into reach: Binding<
     let reconnecting = Task { @MainActor in
         try? await Task.sleep(for: .seconds(0.6))
         guard !Task.isCancelled else { return }
-        for item in items where reach.wrappedValue[item.id] == .checking { reach.wrappedValue[item.id] = .reconnecting }
+        for item in items where reach.wrappedValue[item.id] == .checking && !item.storageKind.answersLocally {
+            reach.wrappedValue[item.id] = .reconnecting
+        }
     }
     await withTaskCancellationHandler {
         await checkEach(items, in: list, into: reach)
@@ -451,7 +473,10 @@ private func checkEach(_ items: [RecentItem], in list: RecentList, into reach: B
                     // that check's answer stands.
                     if Task.isCancelled { return nil }
                     if case .noAnswer = answer {
-                        if attempt == 3 { reach.wrappedValue[item.id] = .unavailable }
+                        if attempt == 3 {
+                            reach.wrappedValue[item.id] = .after(answer, storage: item.storageKind,
+                                                                 before: reach.wrappedValue[item.id])
+                        }
                         return item
                     }
                     reach.wrappedValue[item.id] = Reach(answer)
@@ -538,6 +563,8 @@ struct RecentFoldersView: View {
     @ObservedObject var navigation: HomeNavigation
     let actions: HomeActions
 
+    /// A tapped folder that is slow to answer (its row shows a spinner).
+    @State private var opening: RecentItem.ID?
     @State private var reach: [RecentItem.ID: Reach] = [:]
     @State private var cannotOpen: RecentItem?
     #if os(iOS)
@@ -640,7 +667,7 @@ struct RecentFoldersView: View {
             .alert(Text("This folder can’t be opened"), isPresented: Binding(
                 get: { cannotOpen != nil }, set: { if !$0 { cannotOpen = nil } }
             ), presenting: cannotOpen) { item in
-                Button("Try Again") { checkThenOpen(item, sayIfNot: false) }
+                Button("Try Again") { checkThenOpen(item, sayIfNot: item.storageKind.answersLocally) }
                 Button("Remove from List", role: .destructive) { recents.remove(item) }
                 Button("OK", role: .cancel) {}
             } message: { _ in
@@ -754,7 +781,8 @@ struct RecentFoldersView: View {
         return HStack(spacing: 12) {
             // Reconnecting: the spinner stands where the folder's covers
             // are, the part of the row the eye goes to.
-            if state == .reconnecting {
+            // (Also while a tapped folder is slow to open.)
+            if state == .reconnecting || opening == item.id {
                 ProgressView()
                     .frame(width: 44, height: 44)
             } else {
@@ -802,20 +830,30 @@ struct RecentFoldersView: View {
     ///   with no message (it said it was reconnecting).
     /// - Available: checked again (a share may have gone since), then
     ///   opened, or said to be out of reach.
+    /// - On the device or in iCloud: as if available. It is not shown as
+    ///   reconnecting; if it is slow to answer, a spinner shows the tap was
+    ///   taken.
     private func open(_ item: RecentItem) {
         let known = reach[item.id] ?? .checking
         if known == .unavailable {
             cannotOpen = item
             return
         }
-        checkThenOpen(item, sayIfNot: known == .available)
+        checkThenOpen(item, sayIfNot: known == .available || item.storageKind.answersLocally)
     }
 
     private func checkThenOpen(_ item: RecentItem, sayIfNot: Bool) {
-        reach[item.id] = .reconnecting
+        reach[item.id] = .whileAsking(item.storageKind)
+        let spinner = Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            if !Task.isCancelled { opening = item.id }
+        }
         Task {
-            guard let url = await recents.reachability(of: item, timeout: 10).url else {
-                reach[item.id] = .unavailable
+            let answer = await recents.reachability(of: item, timeout: 10)
+            spinner.cancel()
+            if opening == item.id { opening = nil }
+            guard let url = answer.url else {
+                reach[item.id] = .after(answer, storage: item.storageKind, before: reach[item.id])
                 if sayIfNot { cannotOpen = item }
                 return
             }
