@@ -31,7 +31,12 @@ public enum BookCover {
     /// Bump when extraction improves, so covers cached by an older version
     /// (or books cached as having none) are looked at again.
     /// 2: a PDF's author is read too (it was the title only).
-    public static let version = 2
+    /// 3: a file that could not be read is no longer cached as a book
+    ///    without a cover. Version 2's covers are as good as version 3's, so
+    ///    they are kept; only its blanks are looked at again.
+    public static let version = 3
+    /// The oldest version whose covers, where it found one, are still good.
+    static let oldestGoodVersion = 2
 
     public struct Result: Sendable {
         public var info: BookCoverInfo

@@ -86,6 +86,22 @@ final class ReadingFlowTests: XCTestCase {
         return text
     }
 
+    /// Clicks half-way down the window, at a share of its width, until the
+    /// page satisfies a condition. A few tries, well apart (so they are not
+    /// a double click): the first click on a book opened for the first time
+    /// only puts away the explainer that shows the click zones.
+    private func clickWindow(atWidth x: CGFloat, until description: String, _ condition: (String) -> Bool) {
+        for _ in 0..<3 {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).click()
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline {
+                if page.exists, let text = page.value as? String, !text.isEmpty, condition(text) { return }
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+        }
+        XCTFail("Clicking at \(x) of the window's width never showed \(description)")
+    }
+
     /// The title the Go menu gives the bookmark command (it says "Remove
     /// Bookmark" when the page is bookmarked).
     /// The Bookmark item's title in the Go menu. The page reports a page's
@@ -128,6 +144,16 @@ final class ReadingFlowTests: XCTestCase {
         XCTAssertNotEqual(first, second)
         app.typeKey(.leftArrow, modifierFlags: [])
         waitForPage("back on the first page") { $0 == first }
+    }
+
+    /// The margins beside the text turn pages too, right out to the
+    /// window's edges (GitHub issue 99: only clicks on the text's own
+    /// column did).
+    func testClicksInTheMarginsTurnPages() {
+        launch()
+        let first = pageText()
+        clickWindow(atWidth: 0.98, until: "the next page") { $0 != first }
+        clickWindow(atWidth: 0.02, until: "back on the first page") { $0 == first }
     }
 
     func testTwoPagesShowMoreTextThanOne() {
