@@ -56,10 +56,17 @@ public final class CoverCache: @unchecked Sendable {
     }
 
     /// The cached cover, if there is one made by the current `BookCover`.
+    ///
+    /// Or by the version before, if it has a picture. Its entries without
+    /// one cannot be trusted: a book that could not be read at the time (in
+    /// iCloud, while iCloud was busy) was saved the same way as a book with
+    /// no cover. Each is looked at once more, and saved by this version.
     public func cached(key: String) -> Entry? {
         guard let data = try? Data(contentsOf: jsonURL(key)),
               let record = try? JSONDecoder().decode(Record.self, from: data),
-              record.version == BookCover.version else { return nil }
+              record.version == BookCover.version
+                  || (record.version >= BookCover.oldestGoodVersion && record.version < BookCover.version && record.hasImage)
+        else { return nil }
         let image = imageURL(key)
         if record.hasImage, !FileManager.default.fileExists(atPath: image.path) { return nil }
         return Entry(info: record.info, imageURL: record.hasImage ? image : nil)
