@@ -24,6 +24,21 @@ const longPressMs = 450
 // Images smaller than this (icons, ornaments, drop caps) are not zoomable.
 const minZoomableSize = 48
 
+// Whether a click is a plain one: the left button, not part of a double
+// click, not a long press or a firm one, and not the end of a drag. `down`
+// is what was noted when the button went down.
+const isPlainClick = (e, down) => {
+    if (e.button !== 0 || e.detail > 1 || !down) return false
+    if (down.forced || e.timeStamp - down.t > longPressMs) return false
+    return Math.hypot(e.screenX - down.x, e.screenY - down.y) <= 4
+}
+
+// Tells Swift which zone was clicked, for a point `x` across the window.
+const postClick = x => {
+    const side = window.innerWidth * sideZoneFraction
+    post('click', { zone: x < side ? 'left' : x > window.innerWidth - side ? 'right' : 'centre' })
+}
+
 const attachPointerHandlers = (doc, index) => {
     let down = null
     doc.addEventListener('mousedown', e => {
@@ -35,10 +50,8 @@ const attachPointerHandlers = (doc, index) => {
     for (const type of ['webkitmouseforcewillbegin', 'webkitmouseforcedown'])
         doc.addEventListener(type, () => { if (down) down.forced = true })
     doc.addEventListener('click', e => {
-        if (e.button !== 0 || e.detail > 1 || !down) return // part of a double/triple click
+        if (!isPlainClick(e, down)) return
         if (down.hadSelection) return // the click just dismissed a selection
-        if (down.forced || e.timeStamp - down.t > longPressMs) return
-        if (Math.hypot(e.screenX - down.x, e.screenY - down.y) > 4) return // a drag
         if (e.target.closest?.('a[href], audio, video, button, input, select, textarea, label')) return
         // A click while a note is open only closes it.
         if (closeNote()) return
@@ -74,10 +87,7 @@ const attachPointerHandlers = (doc, index) => {
         // dropped), so the zone must not depend on this event.
         if (reader.settings?.touch) return
 
-        const x = rect.left + e.clientX * scale
-        const side = window.innerWidth * sideZoneFraction
-        const zone = x < side ? 'left' : x > window.innerWidth - side ? 'right' : 'centre'
-        post('click', { zone })
+        postClick(rect.left + e.clientX * scale)
     })
     // Context menus are WebKit's own (Look Up, Translate, Copy, Share…);
     // Swift adds Platen's items, using the selection reported here.
@@ -87,6 +97,35 @@ const attachPointerHandlers = (doc, index) => {
         selectionTimer = setTimeout(() => reportSelection(doc, index), 120)
     })
 }
+
+// The margins round the text are not part of the book's documents but of the
+// shell, so the handlers above never hear of clicks there: on a wide window
+// the outer part of each page-turning zone did nothing, though the explainer
+// shows the zones reaching the window's edges (GitHub issue 99). The same
+// rules apply here. (Not on iOS, where Swift recognises taps itself.)
+const selectedDocs = () => (reader.view?.renderer?.getContents?.() ?? [])
+    .map(({ doc }) => doc).filter(doc => doc?.getSelection()?.isCollapsed === false)
+
+let marginDown = null
+// Before anything else hears of it: a note is still open at this point (the
+// click that follows closes it, in footnotes.js, and does nothing more).
+document.addEventListener('mousedown', e => {
+    marginDown = { x: e.screenX, y: e.screenY, t: e.timeStamp, forced: false,
+                   hadNote: isNoteOpen(), selected: selectedDocs() }
+}, true)
+for (const type of ['webkitmouseforcewillbegin', 'webkitmouseforcedown'])
+    document.addEventListener(type, () => { if (marginDown) marginDown.forced = true }, true)
+document.addEventListener('click', e => {
+    const down = marginDown
+    marginDown = null
+    if (!reader.view || reader.settings?.touch || e.defaultPrevented) return
+    // Only the page itself: the ribbons and notes handle their own clicks.
+    if (e.target !== reader.view && e.target !== document.body && e.target !== document.documentElement) return
+    if (!isPlainClick(e, down) || down.hadNote) return
+    // Text was selected: the click only lets go of it.
+    if (down.selected.length) return down.selected.forEach(doc => doc.getSelection()?.removeAllRanges())
+    postClick(e.clientX)
+})
 
 // When the page last moved by scrolling (scrolled mode). A tap that lands
 // while the page is still gliding from a flick only stops it, as anywhere

@@ -309,6 +309,27 @@ final class BookCoverTests: XCTestCase {
         XCTAssertNil(cache.cached(key: "k"))
     }
 
+    /// Version 2 saved books it could not read as books without a cover:
+    /// its blanks are looked at again, and its covers kept.
+    func testBlankEntriesFromVersion2AreLookedAtAgainAndCoversKept() throws {
+        let folder = try temporaryFolder()
+        let cache = CoverCache(directory: folder)
+        let blank = #"{"version":2,"info":{"authors":[]},"hasImage":false}"#
+        try Data(blank.utf8).write(to: folder.appendingPathComponent("blank.json"))
+        XCTAssertNil(cache.cached(key: "blank"))
+
+        let covered = #"{"version":2,"info":{"title":"Kept","authors":[]},"hasImage":true}"#
+        try Data(covered.utf8).write(to: folder.appendingPathComponent("covered.json"))
+        try png(width: 2, height: 3, red: 1).write(to: folder.appendingPathComponent("covered.jpg"))
+        let kept = try XCTUnwrap(cache.cached(key: "covered"))
+        XCTAssertEqual(kept.info.title, "Kept")
+        XCTAssertNotNil(kept.imageURL)
+
+        // Looked at again and found to have no cover: remembered from now on.
+        cache.store(BookCover.Result(info: BookCoverInfo(title: "Plain")), key: "blank")
+        XCTAssertEqual(cache.cached(key: "blank")?.info.title, "Plain")
+    }
+
     func testKeyDependsOnPathSizeAndDate() {
         let date = Date(timeIntervalSinceReferenceDate: 1000)
         let key = CoverCache.key(path: "/a/b.epub", size: 10, modified: date)

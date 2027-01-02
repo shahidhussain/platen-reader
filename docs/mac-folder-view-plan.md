@@ -45,7 +45,11 @@ sidebar, as in Books, Music and Finder:
 - At launch, when no book is reopened. Before anything has been opened or
   chosen it is the welcome alone (Open Book…, Choose Folder…, the formats),
   as on iOS; it replaces the old welcome window.
-- When the last book window closes.
+- When the last book window closes, unless that book was opened from Finder,
+  the Dock or another app: then no window is left. Someone who opens one file
+  to look at it did not ask for Home (GitHub issue 98; no setting, by design).
+  The Recent Books list still gains the book.
+- On a click on the Dock icon when no window is open.
 - **File › Open Folder…** (⇧⌘O) and **Window › Home** (⇧⌘H).
 
 ## How it is built

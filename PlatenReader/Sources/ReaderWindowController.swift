@@ -64,8 +64,10 @@ final class ReaderWindowController: NSWindowController, NSWindowDelegate {
         // A folder on show reads itself again (the book may have been moved
         // or deleted meanwhile).
         NotificationCenter.default.post(name: .platenFolderShouldRefresh, object: nil)
-        // There is always a window: when the last book closes, Home comes
-        // back.
+        // When the last book closes, Home comes back, unless the book was
+        // opened from Finder (or another app): then closing it is the end
+        // of it. Home is still a click on the Dock icon away.
+        if (document as? BookDocument)?.wasOpenedFromOutside == true { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             if NSDocumentController.shared.documents.isEmpty, !AppDelegate.isQuitting {
                 HomeWindowController.shared.show()

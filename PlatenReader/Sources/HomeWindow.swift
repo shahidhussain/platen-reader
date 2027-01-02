@@ -18,8 +18,9 @@ import UniformTypeIdentifiers
 /// each is a click away. The lists and grids themselves are the iOS app's
 /// own views (HomeViews.swift, FolderView.swift), shared.
 ///
-/// It shows when Platen starts with no book to reopen, when the last book
-/// window closes, and from Window › Home (⇧⌘H). Until anything has been
+/// It shows when Platen starts with no book to open, when the last book
+/// window closes (unless that book was opened from Finder), from Window ›
+/// Home (⇧⌘H), and on a click on the Dock icon with no window open. Until anything has been
 /// opened or chosen it is the welcome alone (Open Book…, Choose Folder…), as
 /// on iOS. Books open in their own windows, as they always have; Home stays.
 final class HomeWindowController: NSWindowController, NSWindowDelegate {

@@ -74,7 +74,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             DebugHooks.seedHome()
             #endif
-            if NSDocumentController.shared.documents.isEmpty, NSApp.windows.allSatisfy({ !$0.isVisible }) {
+            // (A book from Finder may still be on its way in.)
+            if !self.openingFromOutside, NSDocumentController.shared.documents.isEmpty,
+               NSApp.windows.allSatisfy({ !$0.isVisible }) {
                 HomeWindowController.shared.show()
             }
             #if DEBUG
@@ -88,6 +90,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Whether the app has been asked to open books from outside since it
+    /// started, so that a slow one does not bring up Home at launch.
+    private var openingFromOutside = false
+
     /// Books opened from Finder, the Dock or `open`. Handled here (rather
     /// than left to AppKit) so a second copy of the app can pass them on.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -97,8 +103,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSWorkspace.shared.open(urls, withApplicationAt: appURL, configuration: configuration)
             return
         }
+        openingFromOutside = true
         for url in urls {
-            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { _, _, error in
+            NSDocumentController.shared.openDocument(withContentsOf: url, display: true) { document, wasOpen, error in
+                // (A book already open stays as it was first opened.)
+                if !wasOpen { (document as? BookDocument)?.wasOpenedFromOutside = true }
                 if let error { NSApp.presentError(error) }
             }
         }
