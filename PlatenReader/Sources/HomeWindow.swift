@@ -241,6 +241,8 @@ private struct HomeSidebar: View {
     @ObservedObject private var folders = RecentList.folders
     @ObservedObject private var network = NetworkStatus.shared
     @State private var reach: [RecentItem.ID: Reach] = [:]
+    /// A chosen folder that is slow to answer (its row shows a spinner).
+    @State private var opening: RecentItem.ID?
     @State private var cannotOpen: RecentItem?
 
     var body: some View {
@@ -303,7 +305,7 @@ private struct HomeSidebar: View {
             Text(item.name)
                 .foregroundStyle(state == .unavailable ? .secondary : .primary)
         } icon: {
-            if state == .reconnecting {
+            if state == .reconnecting || opening == item.id {
                 ProgressView().controlSize(.small)
             } else {
                 Image(systemName: item.storageKind.symbol)
@@ -340,10 +342,17 @@ private struct HomeSidebar: View {
     /// known to be out of reach is said at once.
     private func open(_ item: RecentItem, sayIfNot: Bool) {
         if reach[item.id] == .unavailable, !sayIfNot { return }
-        reach[item.id] = .reconnecting
+        reach[item.id] = .whileAsking(item.storageKind)
+        let spinner = Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            if !Task.isCancelled { opening = item.id }
+        }
         Task {
-            guard let url = await folders.reachability(of: item, timeout: 10).url else {
-                reach[item.id] = .unavailable
+            let answer = await folders.reachability(of: item, timeout: 10)
+            spinner.cancel()
+            if opening == item.id { opening = nil }
+            guard let url = answer.url else {
+                reach[item.id] = .after(answer, storage: item.storageKind, before: reach[item.id])
                 if sayIfNot { cannotOpen = item }
                 return
             }

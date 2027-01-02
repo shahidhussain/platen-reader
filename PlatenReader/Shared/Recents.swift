@@ -55,6 +55,14 @@ struct RecentItem: Codable, Identifiable, Equatable, Sendable {
 enum StorageKind: String, Codable, Sendable {
     case device, iCloud, network, drive, otherCloud
 
+    /// Whether the device itself can say if a file or folder is there,
+    /// whatever the connection: its own storage, and iCloud Drive, whose
+    /// folders and file entries are all kept on the device (only a book's
+    /// contents may still need downloading). Such items are never shown as
+    /// "Reconnecting…", and only a clear "not there" greys them. Other
+    /// clouds answer through their own apps, which may need the network.
+    var answersLocally: Bool { self == .device || self == .iCloud }
+
     var symbol: String {
         switch self {
         #if os(macOS)
@@ -319,7 +327,7 @@ final class RecentList: ObservableObject {
     /// say: for a network share, the server's address ("smb://nas/books"),
     /// and whether a /Volumes path is a share or a drive.
     private func refinePlace(of item: RecentItem, url: URL) {
-        Self.checkQueue.addOperation { [weak self] in
+        Self.checkQueue(for: item.storageKind).addOperation { [weak self] in
             let keys: Set<URLResourceKey> = [.volumeIsLocalKey, .volumeURLForRemountingKey, .volumeURLKey, .isUbiquitousItemKey]
             guard let values = try? url.resourceValues(forKeys: keys) else { return }
             var place: StoragePlace?
@@ -344,7 +352,7 @@ final class RecentList: ObservableObject {
     /// asks the file system, which can be slow for a network share): for a
     /// folder shown on screen, which must not wait for it.
     func openedSoon(_ url: URL) {
-        Self.checkQueue.addOperation {
+        Self.checkQueue(for: StoragePlace(path: url.path).kind).addOperation {
             guard let bookmark = Self.bookmark(for: url) else { return }
             DispatchQueue.main.async { [weak self] in self?.opened(url, bookmark: bookmark) }
         }
@@ -547,7 +555,7 @@ final class RecentList: ObservableObject {
     /// Whether the item can be reached, giving up after `timeout` seconds. A
     /// network share that has gone away can take a long time to fail, and
     /// iOS's own file service has been seen to stop answering altogether.
-    /// The check runs on a queue of its own (`checkQueue`), and the time
+    /// The check runs on a queue of its own (`checkQueue(for:)`), and the time
     /// limit is kept on the main thread, so the answer comes at the limit
     /// whatever the checks are doing. The limit counts from when the check
     /// starts, not from when it was asked for: checks wait their turn, four
@@ -590,7 +598,7 @@ final class RecentList: ObservableObject {
                 return true
             }
             guard first else { return DispatchQueue.main.async(execute: started) }
-            RecentList.checkQueue.addOperation {
+            RecentList.checkQueue(for: item.storageKind).addOperation {
                 DispatchQueue.main.async(execute: started)
                 let result = RecentList.check(item)
                 let answers = self.lock.withLock { self.waiting.removeValue(forKey: item.id) ?? [] }
@@ -606,13 +614,26 @@ final class RecentList: ObservableObject {
     /// item, as before, took all 64 of the threads the app's background
     /// work shares, so even the time limits, then kept on that pool, never
     /// came: every folder showed its spinner for good and no book opened.)
-    fileprivate nonisolated static let checkQueue: OperationQueue = {
+    ///
+    /// Two queues: one for what the device can answer itself (its own
+    /// storage, iCloud Drive), one for shares, drives and other clouds. A
+    /// stuck check keeps its place in the queue after its time limit, so
+    /// with a single queue a few books on a share out of reach left the
+    /// iCloud folders waiting behind them (reported 1 Jan 2027).
+    nonisolated static func checkQueue(for kind: StorageKind) -> OperationQueue {
+        kind.answersLocally ? localCheckQueue : remoteCheckQueue
+    }
+
+    private nonisolated static let localCheckQueue = makeCheckQueue("org.platenreader.recents-check.local")
+    private nonisolated static let remoteCheckQueue = makeCheckQueue("org.platenreader.recents-check.remote")
+
+    private nonisolated static func makeCheckQueue(_ name: String) -> OperationQueue {
         let queue = OperationQueue()
-        queue.name = "org.platenreader.recents-check"
+        queue.name = name
         queue.qualityOfService = .userInitiated
         queue.maxConcurrentOperationCount = 4
         return queue
-    }()
+    }
 
     /// An item was found at `url`. Its stored path is brought up to date (an
     /// app's own folder moves when the app is updated, for one), and

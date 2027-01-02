@@ -99,8 +99,8 @@ struct FavouritesStrip: View {
             get: { cannotOpen != nil }, set: { if !$0 { cannotOpen = nil } }
         ), presenting: cannotOpen) { item in
             Button("Try Again") {
-                reach[item.id] = .reconnecting
-                Task { await checkThenOpen(item, sayIfNot: false) }
+                reach[item.id] = .whileAsking(item.storageKind)
+                Task { await checkThenOpen(item, sayIfNot: item.storageKind.answersLocally) }
             }
             Button("Remove from Favourites", role: .destructive) { favourites.remove(item) }
             Button("OK", role: .cancel) {}
@@ -136,13 +136,13 @@ struct FavouritesStrip: View {
         }
         if known?.isChecking == true, let copy = offline.copyURL(for: item) { return actions.openBook(copy) }
         opening = item.id
-        Task { await checkThenOpen(item, sayIfNot: known == .available) }
+        Task { await checkThenOpen(item, sayIfNot: known == .available || item.storageKind.answersLocally) }
     }
 
     private func checkThenOpen(_ item: RecentItem, sayIfNot: Bool) async {
         let answer = await favourites.reachability(of: item, timeout: 10)
         opening = nil
-        reach[item.id] = Reach(answer)
+        reach[item.id] = .after(answer, storage: item.storageKind, before: reach[item.id])
         switch answer {
         case .yes(let url):
             actions.openBook(url)
